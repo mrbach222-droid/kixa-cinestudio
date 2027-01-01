@@ -1,6 +1,6 @@
 {
-  "name": "KIXA CineStudio — Xưởng Phim Ngắn AI",
-  "short_name": "CineStudio",
+  "name": "BachStudio — Xưởng Phim Ngắn AI",
+  "short_name": "BachStudio",
   "description": "Xưởng sản xuất phim ngắn AI từ kịch bản, nhân vật đồng nhất, storyboard tới xuất phim MP4 trên KIXA.",
   "start_url": "/",
   "display": "standalone",

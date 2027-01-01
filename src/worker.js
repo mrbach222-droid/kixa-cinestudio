@@ -480,7 +480,7 @@ export default {
       if (pathname === "/api/health" && request.method === "GET") {
         return jsonResponse({
           ok: true,
-          service: "kixa-cinestudio",
+          service: "bach-studio",
           runtime: "cloudflare-workers",
           kvSyncAvailable: Boolean(env && env.PROJECTS_KV),
           serverKeyConfigured: Boolean(env && env.KIXA_API_KEY),

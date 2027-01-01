@@ -1,8 +1,8 @@
 {
-  "name": "kixa-cinestudio",
+  "name": "bach-studio",
   "version": "1.0.0",
   "private": true,
-  "description": "KIXA CineStudio — AI Short Film Production Studio on Cloudflare Workers",
+  "description": "BachStudio — AI Short Film Production Studio on Cloudflare Workers",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --port 8787 --ip 0.0.0.0",

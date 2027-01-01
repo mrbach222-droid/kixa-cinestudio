@@ -1,4 +1,4 @@
-const CACHE_NAME = "kixa-cinestudio-v1";
+const CACHE_NAME = "bachstudio-v2";
 const SHELL_ASSETS = [
   "/",
   "/index.html",

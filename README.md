@@ -1,4 +1,4 @@
-# KIXA CineStudio — Xưởng Làm Phim Ngắn AI trên Cloudflare
+# BachStudio — Xưởng Làm Phim Ngắn AI trên Cloudflare
 
 Web App Studio (chuẩn PWA cho cả **Máy tính & Điện thoại**) tận dụng trọn vẹn hệ sinh thái API của [kixa.media](https://kixa.media/) để sản xuất phim ngắn AI từ ý tưởng đến file phim MP4 hoàn chỉnh.
 
