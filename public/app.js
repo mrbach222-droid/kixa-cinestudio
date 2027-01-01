@@ -1,0 +1,2310 @@
+import {
+  WORKFLOW_MODES,
+  analyzeModelCapabilities,
+  pickRecommendedModelId,
+  findFallbackModel,
+  collectShotReferenceAssets,
+  buildKixaPayload,
+} from "./kixa-router.js";
+
+import {
+  formatVnd,
+  buildSrtSubtitles,
+  proxyMediaUrl,
+  createStoredZipBlob,
+  triggerBlobDownload,
+  mergeFilmInBrowser,
+  VoiceRecorderController,
+} from "./film-exporter.js";
+
+/* ======================== IndexedDB Storage ======================== */
+const DB_NAME = "KixaCineStudioDB";
+const STORE_NAME = "kv";
+
+function openStudioDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      req.result.createObjectStore(STORE_NAME);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function dbGet(key) {
+  const db = await openStudioDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readonly");
+    const req = tx.objectStore(STORE_NAME).get(key);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function dbSet(key, val) {
+  const db = await openStudioDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    tx.objectStore(STORE_NAME).put(val, key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+function uid(prefix = "id") {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+/* ======================== Default Showcase Project ======================== */
+function createShowcaseProject() {
+  return {
+    id: "proj_demo_thuthiem",
+    title: "Đêm Mưa Thủ Thiêm",
+    aspectRatio: "16:9",
+    visualStyle: "Điện ảnh 35mm chân thực, ánh sáng chiều sâu Kodak Vision3 500T, hạt phim tự nhiên",
+    logline:
+      "Lúc 2 giờ sáng trên cầu Thủ Thiêm sau cơn mưa rào, Minh — một nhiếp ảnh gia trẻ cầm chiếc máy ảnh cơ SLR bạc — phát hiện trong ống ngắm của mình hiện lên khung cảnh Sài Gòn ký ức từ 10 năm trước.",
+    characters: [
+      {
+        id: uid("char"),
+        tag: "char_1",
+        name: "Minh",
+        role: "Nam chính · Nhiếp ảnh gia đường phố (23 tuổi)",
+        appearance:
+          "Thanh niên Việt Nam 23 tuổi, tóc đen hơi ướt sau mưa, mặc áo khoác gió màu xanh rêu đậm, đeo máy ảnh cơ SLR màu bạc trước ngực, ánh mắt trầm tư.",
+        imagePrompt:
+          "Chân dung điện ảnh 35mm thanh niên Việt Nam 23 tuổi mặc áo khoác gió màu xanh rêu đậm, đeo máy ảnh cơ SLR màu bạc cổ điển trước ngực, đứng trên cầu đêm Sài Gòn sau cơn mưa, ánh đèn vàng phản chiếu mặt đường ướt, Kodak Vision3 500T",
+        imageUrl: "/assets/demo-character.jpg",
+        status: "ready",
+      },
+    ],
+    locations: [
+      {
+        id: uid("loc"),
+        tag: "loc_1",
+        name: "Cầu Thủ Thiêm lúc 2h sáng",
+        atmosphere: "Mặt nhựa đường ướt loáng sau mưa, đèn cao áp vàng ấm phản chiếu, xa xa là đường chân trời Sài Gòn mờ sương đêm.",
+        imagePrompt:
+          "Đại cảnh góc rộng anamorphic 35mm cầu Thủ Thiêm nhìn về trung tâm Sài Gòn lúc 2 giờ sáng sau cơn mưa nhỏ, mặt đường nhựa ướt phản chiếu ánh đèn vàng ấm, sương đêm điện ảnh, không có người",
+        imageUrl: "/assets/demo-scene.jpg",
+        status: "ready",
+      },
+    ],
+    shots: [
+      {
+        id: uid("shot"),
+        title: "Cảnh toàn cầu Thủ Thiêm sau mưa",
+        workflowMode: "i2v",
+        modelId: "seedance-2-6-sv1",
+        camera: "Đại cảnh toàn (Wide Establishing Shot) — Flycam đẩy chậm về phía nhịp cầu chính, tiêu cự 24mm anamorphic",
+        duration: 5,
+        quality: "720p",
+        enableAudio: true,
+        characterTags: [],
+        locationTag: "loc_1",
+        startFrameUrl: "/assets/demo-scene.jpg",
+        endFrameUrl: "",
+        audioUrl: "",
+        actionPrompt:
+          "Gió đêm thổi nhẹ qua mặt cầu vắng lúc 2 giờ sáng, ánh đèn đường vàng cam rung rinh trên vũng nước mưa dưới mặt nhựa đường, thành phố phía xa lấp lánh trong màn sương mỏng.",
+        dialogue: "",
+        soundCue: "Tiếng gió đêm nhẹ hòa cùng tiếng mưa rơi tí tách xa xăm",
+        estimatedCost: null,
+        generationId: null,
+        generationCode: null,
+        status: "idle",
+        progress: 0,
+        videoUrl: "",
+        errorMsg: "",
+      },
+      {
+        id: uid("shot"),
+        title: "Minh nâng máy ảnh ngắm về phía sông",
+        workflowMode: "multi_ref",
+        modelId: "seedance-2-6-sv1",
+        camera: "Trung cảnh (Medium Shot) — Máy quay dolly vòng nhẹ 15 độ quanh nhân vật, tiêu cự 50mm f/1.4 xóa phông bokeh đèn đường",
+        duration: 5,
+        quality: "720p",
+        enableAudio: true,
+        characterTags: ["char_1"],
+        locationTag: "loc_1",
+        startFrameUrl: "",
+        endFrameUrl: "",
+        audioUrl: "",
+        actionPrompt:
+          "Minh tựa tay lên lan can sắt ướt mưa trên cầu, chậm rãi đưa chiếc máy ảnh cơ SLR màu bạc lên ngang tầm mắt và bấm cò màn trập, ánh đèn xe lướt nhẹ qua gương mặt.",
+        dialogue: "Mỗi tấm phim chụp lúc hai giờ sáng đều giữ lại một điều thành phố đã quên.",
+        soundCue: "Tiếng lên phim lách cách và tiếng màn trập cơ học vang rõ trong đêm tĩnh",
+        estimatedCost: null,
+        generationId: null,
+        generationCode: null,
+        status: "idle",
+        progress: 0,
+        videoUrl: "",
+        errorMsg: "",
+      },
+      {
+        id: uid("shot"),
+        title: "Cận mặt Minh thì thầm (Khớp môi / Thoại)",
+        workflowMode: "lipsync",
+        modelId: "minimax-h3-sv1",
+        camera: "Cận cảnh (Close-up) — Ống kính 85mm f/1.4, ánh sáng ven ấm áp trên gương mặt",
+        duration: 5,
+        quality: "720p",
+        enableAudio: true,
+        characterTags: ["char_1"],
+        locationTag: "",
+        startFrameUrl: "",
+        endFrameUrl: "",
+        audioUrl: "",
+        actionPrompt:
+          "Cận cảnh gương mặt Minh nhìn thẳng đầy xúc động dưới ánh đèn vàng đêm mưa, đôi mắt ánh lên sự ngỡ ngàng khi cất lời nói.",
+        dialogue: "Hóa ra khung hình năm ấy vẫn chưa từng biến mất.",
+        soundCue: "Giọng nam trầm ấm vang nhẹ giữa đêm mưa",
+        estimatedCost: null,
+        generationId: null,
+        generationCode: null,
+        status: "idle",
+        progress: 0,
+        videoUrl: "",
+        errorMsg: "",
+      },
+    ],
+  };
+}
+
+function createBlankProject(index = 1) {
+  return {
+    id: uid("proj"),
+    title: `Phim ngắn mới #${index}`,
+    aspectRatio: "16:9",
+    visualStyle: "Điện ảnh 35mm chân thực, ánh sáng chiều sâu Kodak Vision3 500T, hạt phim tự nhiên",
+    logline: "",
+    characters: [],
+    locations: [],
+    shots: [
+      {
+        id: uid("shot"),
+        title: "Cảnh mở đầu",
+        workflowMode: "multi_ref",
+        modelId: "seedance-2-6-sv1",
+        camera: "Trung cảnh — Máy quay lia chậm tự nhiên",
+        duration: 5,
+        quality: "720p",
+        enableAudio: true,
+        characterTags: [],
+        locationTag: "",
+        startFrameUrl: "",
+        endFrameUrl: "",
+        audioUrl: "",
+        actionPrompt: "",
+        dialogue: "",
+        soundCue: "",
+        estimatedCost: null,
+        generationId: null,
+        generationCode: null,
+        status: "idle",
+        progress: 0,
+        videoUrl: "",
+        errorMsg: "",
+      },
+    ],
+  };
+}
+
+/* ======================== Global Studio State ======================== */
+const state = {
+  apiKey: localStorage.getItem("kixa_api_key") || "",
+  serverHasDefaultKey: false,
+  kvSyncAvailable: false,
+  wallet: { balance: null, concurrency: 10, totalUsed: null },
+  models: [],
+  families: [],
+  uploadedAssetCache: {}, // maps local "/assets/..." -> "https://kixa.media/u/..."
+  projects: [],
+  activeProjectId: null,
+  activeTab: "script",
+  catalogTargetShotId: null, // if opened from a specific shot card to pick a server
+  recordingTargetShotId: null,
+  recordedBlob: null,
+  recordedFilename: "",
+  cinemaPlayingAll: false,
+  cinemaCurrentIndex: 0,
+  pollTimer: null,
+};
+
+function getActiveProject() {
+  return state.projects.find((p) => p.id === state.activeProjectId) || state.projects[0];
+}
+
+function hasEffectiveApiKey() {
+  return Boolean(state.apiKey || state.serverHasDefaultKey);
+}
+
+/* ======================== Toast & Modal Helpers ======================== */
+function showToast(message, type = "info") {
+  const stack = document.getElementById("toast-stack");
+  const el = document.createElement("div");
+  el.className = `toast-item ${type}`;
+  el.textContent = message;
+  stack.appendChild(el);
+  setTimeout(() => el.remove(), 4600);
+}
+
+function openModal(id) {
+  document.getElementById(id)?.classList.remove("hidden");
+}
+
+function closeModal(id) {
+  document.getElementById(id)?.classList.add("hidden");
+}
+
+/* ======================== API Client ======================== */
+async function apiFetch(path, options = {}) {
+  const headers = new Headers(options.headers || {});
+  if (state.apiKey) {
+    headers.set("X-Kixa-Key", state.apiKey);
+  }
+  if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  const resp = await fetch(path, { ...options, headers });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    const msg =
+      data?.message ||
+      data?.error?.message ||
+      `Yêu cầu không thành công (HTTP ${resp.status})`;
+    const err = new Error(msg);
+    err.status = resp.status;
+    err.code = data?.code || data?.error?.code || "";
+    err.payload = data;
+    throw err;
+  }
+  return data;
+}
+
+async function uploadBlobToKixa(fileOrBlob, filename = "asset.jpg") {
+  const fd = new FormData();
+  fd.append("file", fileOrBlob, filename);
+  const res = await apiFetch("/api/kixa/uploads", {
+    method: "POST",
+    body: fd,
+  });
+  if (!res?.url) {
+    throw new Error("KIXA không trả về đường dẫn tệp sau khi tải lên.");
+  }
+  return res.url;
+}
+
+/**
+ * Ensures any local demo path (e.g., `/assets/demo-character.jpg`) is uploaded to KIXA once and cached as an HTTPS URL.
+ */
+async function ensureHttpsUrlsForProjectAssets(urls) {
+  for (const u of urls) {
+    if (!u || u.startsWith("https://") || u.startsWith("http://")) continue;
+    if (state.uploadedAssetCache[u]) continue;
+    const resp = await fetch(u);
+    if (!resp.ok) continue;
+    const blob = await resp.blob();
+    const fname = u.split("/").pop() || "reference.jpg";
+    const remoteUrl = await uploadBlobToKixa(blob, fname);
+    state.uploadedAssetCache[u] = remoteUrl;
+  }
+}
+
+function resolveHttpsUrlSync(u) {
+  if (!u) return "";
+  if (state.uploadedAssetCache[u]) return state.uploadedAssetCache[u];
+  return u;
+}
+
+/* ======================== Persistence & Cloud Sync ======================== */
+let saveDebounce = null;
+function scheduleSave(pushCloud = false) {
+  clearTimeout(saveDebounce);
+  saveDebounce = setTimeout(async () => {
+    await dbSet("studio_state", {
+      projects: state.projects,
+      activeProjectId: state.activeProjectId,
+      uploadedAssetCache: state.uploadedAssetCache,
+    });
+    const dot = document.getElementById("sync-dot");
+    const label = document.getElementById("sync-label");
+    dot?.classList.add("synced");
+    if (label) label.textContent = "Đã lưu máy này";
+
+    if (pushCloud && state.kvSyncAvailable && hasEffectiveApiKey()) {
+      await pushProjectsToCloud(true);
+    }
+  }, 250);
+}
+
+async function pushProjectsToCloud(silent = false) {
+  try {
+    const res = await apiFetch("/api/sync", {
+      method: "PUT",
+      body: JSON.stringify({
+        projects: state.projects,
+        activeProjectId: state.activeProjectId,
+      }),
+    });
+    if (res.kvAvailable && res.synced) {
+      document.getElementById("sync-label").textContent = "Đã đồng bộ Cloud";
+      if (!silent) showToast("Đã đẩy toàn bộ dự án lên Cloudflare KV để mở trên thiết bị khác!", "success");
+    } else if (!silent) {
+      showToast(res.message || "Chưa bật KV trên Worker. Bạn có thể dùng nút Xuất file .kixafilm.json.", "info");
+    }
+  } catch (err) {
+    if (!silent) showToast(err.message, "error");
+  }
+}
+
+async function pullProjectsFromCloud() {
+  try {
+    const res = await apiFetch("/api/sync");
+    if (!res.kvAvailable) {
+      showToast("Worker chưa gắn KV Namespace (PROJECTS_KV). Hãy dùng Xuất/Nhập file .kixafilm.json hoặc chạy npm run deploy:kv.", "info");
+      return;
+    }
+    if (!res.hasData || !res.data?.projects?.length) {
+      showToast("Chưa có bản lưu dự án nào trên Cloud ứng với API Key này.", "info");
+      return;
+    }
+    state.projects = res.data.projects;
+    state.activeProjectId = res.data.activeProjectId || state.projects[0].id;
+    scheduleSave(false);
+    renderAll();
+    showToast(`Đã tải ${state.projects.length} dự án phim từ Cloud về thiết bị này!`, "success");
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+/* ======================== KIXA Catalog & Wallet ======================== */
+async function loadKixaCatalog() {
+  const badge = document.getElementById("catalog-status-badge");
+  try {
+    const [famRes, modRes] = await Promise.all([
+      apiFetch("/api/kixa/families"),
+      apiFetch("/api/kixa/models"),
+    ]);
+    state.families = famRes?.data || [];
+    state.models = modRes?.data || [];
+    if (badge) {
+      badge.textContent = `${state.models.length} máy chủ KIXA trực tuyến`;
+    }
+    const catBtn = document.getElementById("btn-open-catalog");
+    if (catBtn) {
+      catBtn.textContent = `Tra cứu ${state.models.length} Máy chủ KIXA`;
+    }
+    populateCatalogFilters();
+    renderStoryboard();
+  } catch (err) {
+    if (badge) badge.textContent = "Chế độ ngoại tuyến (chưa tải được danh mục)";
+  }
+}
+
+async function refreshWalletBalance(silent = true) {
+  const dot = document.getElementById("key-status-dot");
+  const balText = document.getElementById("wallet-balance-text");
+  if (!hasEffectiveApiKey()) {
+    dot?.classList.remove("connected");
+    if (balText) balText.textContent = "Nhập API Key";
+    return;
+  }
+
+  try {
+    const cred = await apiFetch("/api/kixa/credits");
+    state.wallet.balance = cred.balance ?? cred.credits ?? 0;
+    state.wallet.concurrency = cred.concurrency || 10;
+    state.wallet.totalUsed = cred.totalUsed ?? 0;
+
+    dot?.classList.add("connected");
+    if (balText) balText.textContent = formatVnd(state.wallet.balance);
+
+    document.getElementById("modal-balance-val").textContent = formatVnd(state.wallet.balance);
+    document.getElementById("modal-concurrency-val").textContent = String(state.wallet.concurrency);
+    document.getElementById("modal-totalused-val").textContent = formatVnd(state.wallet.totalUsed);
+
+    if (!silent) {
+      showToast(`Kết nối ví KIXA thành công! Số dư: ${formatVnd(state.wallet.balance)}`, "success");
+    }
+  } catch (err) {
+    dot?.classList.remove("connected");
+    if (balText) balText.textContent = "Lỗi API Key";
+    if (!silent) showToast(err.message, "error");
+  }
+}
+
+/* ======================== Rendering UI ======================== */
+function switchTab(tabName) {
+  state.activeTab = tabName;
+  document.querySelectorAll(".stage-tab, .mob-tab").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.tab === tabName);
+  });
+  document.querySelectorAll(".tab-pane").forEach((pane) => {
+    pane.classList.toggle("active", pane.id === `pane-${tabName}`);
+  });
+  if (tabName === "cinema") {
+    renderCinemaTab();
+  }
+}
+
+function renderHeaderAndBadges() {
+  const proj = getActiveProject();
+  const select = document.getElementById("project-select");
+  select.innerHTML = "";
+  for (const p of state.projects) {
+    const opt = document.createElement("option");
+    opt.value = p.id;
+    opt.textContent = `${p.title} (${p.aspectRatio})`;
+    opt.selected = p.id === proj.id;
+    select.appendChild(opt);
+  }
+
+  const bibleCount = (proj.characters?.length || 0) + (proj.locations?.length || 0);
+  const shotCount = proj.shots?.length || 0;
+  const readyCount = (proj.shots || []).filter((s) => Boolean(s.videoUrl)).length;
+
+  document.getElementById("badge-bible-count").textContent = String(bibleCount);
+  document.getElementById("badge-shot-count").textContent = String(shotCount);
+  document.getElementById("badge-ready-count").textContent = `${readyCount}/${shotCount}`;
+}
+
+function renderScriptTab() {
+  const proj = getActiveProject();
+  document.getElementById("film-title").value = proj.title || "";
+  document.getElementById("film-aspect").value = proj.aspectRatio || "16:9";
+
+  const styleSelect = document.getElementById("film-style");
+  const hasStyleOption = Array.from(styleSelect.options).some((o) => o.value === proj.visualStyle);
+  if (!hasStyleOption && proj.visualStyle) {
+    const customOpt = document.createElement("option");
+    customOpt.value = proj.visualStyle;
+    customOpt.textContent = proj.visualStyle.slice(0, 48);
+    styleSelect.appendChild(customOpt);
+  }
+  styleSelect.value = proj.visualStyle || styleSelect.options[0].value;
+  document.getElementById("film-logline").value = proj.logline || "";
+
+  const totalDur = (proj.shots || []).reduce((acc, s) => acc + (Number(s.duration) || 5), 0);
+  const readyCount = (proj.shots || []).filter((s) => Boolean(s.videoUrl)).length;
+
+  const statsEl = document.getElementById("project-overview-stats");
+  statsEl.innerHTML = `
+    <div class="stat-tile">
+      <span>Tổng thời lượng</span>
+      <strong>${totalDur} giây</strong>
+    </div>
+    <div class="stat-tile">
+      <span>Nhân vật & Bối cảnh</span>
+      <strong>${(proj.characters?.length || 0) + (proj.locations?.length || 0)} hồ sơ</strong>
+    </div>
+    <div class="stat-tile">
+      <span>Cảnh đã dựng</span>
+      <strong>${readyCount} / ${proj.shots?.length || 0}</strong>
+    </div>
+  `;
+
+  const outlineEl = document.getElementById("script-outline-list");
+  if (!proj.shots?.length) {
+    outlineEl.innerHTML = `<p class="panel-desc">Chưa có cảnh nào. Hãy bấm "AI Viết Kịch Bản & Chia Cảnh Tự Động" ở bên trái.</p>`;
+    return;
+  }
+
+  outlineEl.innerHTML = proj.shots
+    .map(
+      (s, idx) => `
+      <div class="outline-item">
+        <div class="outline-head">
+          <span><span class="shot-idx">#${String(idx + 1).padStart(2, "0")}</span> ${escapeHtml(s.title || "Cảnh quay")}</span>
+          <span class="mono">${s.duration || 5}s</span>
+        </div>
+        <p class="outline-body">${escapeHtml(s.actionPrompt || "Chưa có mô tả hành động.")}</p>
+      </div>
+    `
+    )
+    .join("");
+}
+
+function renderBibleTab() {
+  const proj = getActiveProject();
+  const charGrid = document.getElementById("characters-grid");
+  const locGrid = document.getElementById("locations-grid");
+
+  if (!proj.characters.length) {
+    charGrid.innerHTML = `<div class="panel-desc">Chưa có nhân vật nào. Bấm "+ Thêm Nhân vật" hoặc dùng AI Biên kịch để tự trích xuất nhân vật.</div>`;
+  } else {
+    charGrid.innerHTML = proj.characters
+      .map(
+        (c) => `
+      <article class="bible-card" data-char-id="${c.id}">
+        <div class="bible-visual">
+          ${
+            c.imageUrl
+              ? `<img src="${escapeAttr(proxyMediaUrl(c.imageUrl))}" alt="${escapeAttr(c.name)}" />`
+              : `<div class="bible-empty-img">${c.status === "rendering" ? "Đang tạo ảnh trên Muse Image..." : "Chưa có ảnh nhân vật gốc"}</div>`
+          }
+        </div>
+        <div class="bible-body">
+          <div class="bible-card-top">
+            <input type="text" class="input-text input-sm js-char-field" data-field="name" value="${escapeAttr(c.name)}" placeholder="Tên nhân vật" />
+            <button type="button" class="btn btn-danger-ghost btn-xs js-del-char" title="Xoá nhân vật">&times;</button>
+          </div>
+          <input type="text" class="input-text input-sm js-char-field" data-field="role" value="${escapeAttr(c.role || "")}" placeholder="Vai trò / Độ tuổi" />
+          <textarea class="input-textarea input-sm js-char-field" data-field="imagePrompt" rows="3" placeholder="Mô tả ngoại hình chi tiết để tạo ảnh gốc...">${escapeHtml(c.imagePrompt || c.appearance || "")}</textarea>
+          <div class="bible-actions">
+            <button type="button" class="btn btn-primary btn-xs js-gen-char-img" ${c.status === "rendering" ? "disabled" : ""}>
+              ${c.status === "rendering" ? "Đang dựng..." : "Tạo ảnh AI (160 đ)"}
+            </button>
+            <label class="btn btn-secondary btn-xs file-label-btn">
+              Tải ảnh lên
+              <input type="file" class="js-upload-char-img" accept="image/png,image/jpeg,image/webp" hidden />
+            </label>
+          </div>
+        </div>
+      </article>
+    `
+      )
+      .join("");
+  }
+
+  if (!proj.locations.length) {
+    locGrid.innerHTML = `<div class="panel-desc">Chưa có bối cảnh nào. Bấm "+ Thêm Bối cảnh" để cố định không gian quay.</div>`;
+  } else {
+    locGrid.innerHTML = proj.locations
+      .map(
+        (l) => `
+      <article class="bible-card" data-loc-id="${l.id}">
+        <div class="bible-visual">
+          ${
+            l.imageUrl
+              ? `<img src="${escapeAttr(proxyMediaUrl(l.imageUrl))}" alt="${escapeAttr(l.name)}" />`
+              : `<div class="bible-empty-img">${l.status === "rendering" ? "Đang tạo ảnh bối cảnh..." : "Chưa có ảnh bối cảnh"}</div>`
+          }
+        </div>
+        <div class="bible-body">
+          <div class="bible-card-top">
+            <input type="text" class="input-text input-sm js-loc-field" data-field="name" value="${escapeAttr(l.name)}" placeholder="Tên bối cảnh" />
+            <button type="button" class="btn btn-danger-ghost btn-xs js-del-loc" title="Xoá bối cảnh">&times;</button>
+          </div>
+          <textarea class="input-textarea input-sm js-loc-field" data-field="imagePrompt" rows="3" placeholder="Mô tả ánh sáng, không gian bối cảnh...">${escapeHtml(l.imagePrompt || l.atmosphere || "")}</textarea>
+          <div class="bible-actions">
+            <button type="button" class="btn btn-primary btn-xs js-gen-loc-img" ${l.status === "rendering" ? "disabled" : ""}>
+              ${l.status === "rendering" ? "Đang dựng..." : "Tạo ảnh AI (160 đ)"}
+            </button>
+            <label class="btn btn-secondary btn-xs file-label-btn">
+              Tải ảnh lên
+              <input type="file" class="js-upload-loc-img" accept="image/png,image/jpeg,image/webp" hidden />
+            </label>
+          </div>
+        </div>
+      </article>
+    `
+      )
+      .join("");
+  }
+}
+
+function getModelLabel(modelId) {
+  const m = state.models.find((x) => x.id === modelId);
+  if (!m) return modelId;
+  return `${m.version || m.family_name || ""} · ${m.server || ""} (${formatVnd(m.price_from)})`;
+}
+
+function renderStoryboard() {
+  const proj = getActiveProject();
+  const container = document.getElementById("shots-container");
+  const isPortrait = proj.aspectRatio === "9:16";
+
+  const totalEstimated = (proj.shots || []).reduce((sum, s) => {
+    if (s.estimatedCost) return sum + s.estimatedCost;
+    const m = state.models.find((x) => x.id === s.modelId);
+    return sum + (m?.price_from || 0);
+  }, 0);
+
+  const summaryEl = document.getElementById("batch-cost-summary");
+  if (summaryEl) {
+    summaryEl.textContent = `Tổng ${proj.shots.length} cảnh · Chi phí ước tính từ ~${formatVnd(totalEstimated)} (Bấm "Báo giá toàn phim" để lấy giá chính xác từ KIXA).`;
+  }
+
+  container.innerHTML = (proj.shots || [])
+    .map((shot, idx) => {
+      const refs = collectShotReferenceAssets(shot, proj);
+      const statusLabels = {
+        idle: "Chưa dựng",
+        queued: "Đang xếp hàng",
+        processing: `Đang dựng ${shot.progress || 0}%`,
+        succeeded: "Hoàn tất",
+        failed: "Lỗi (Đã hoàn tiền)",
+        cancelled: "Đã huỷ",
+      };
+
+      const posterImg = shot.startFrameUrl || refs[0]?.url || "";
+
+      return `
+      <article class="shot-card" data-shot-id="${shot.id}">
+        <div class="shot-preview-col">
+          <div class="shot-viewport ${isPortrait ? "portrait" : ""}">
+            ${
+              shot.videoUrl
+                ? `<video src="${escapeAttr(proxyMediaUrl(shot.videoUrl))}" controls playsinline preload="metadata"></video>`
+                : posterImg
+                ? `<img src="${escapeAttr(proxyMediaUrl(posterImg))}" alt="Keyframe preview" />`
+                : `<span class="bible-empty-img">Chưa có video / keyframe</span>`
+            }
+            <span class="shot-status-chip ${shot.status || "idle"}">${statusLabels[shot.status || "idle"] || shot.status}</span>
+          </div>
+
+          ${
+            shot.status === "queued" || shot.status === "processing"
+              ? `<div class="progress-track"><div class="progress-fill" style="width:${Math.max(8, shot.progress || 10)}%"></div></div>`
+              : ""
+          }
+
+          ${shot.errorMsg ? `<div class="field-hint" style="color:hsl(4,85%,72%)">${escapeHtml(shot.errorMsg)}</div>` : ""}
+
+          <div class="shot-ref-tray">
+            ${refs
+              .map(
+                (r, rIdx) => `
+              <span class="ref-thumb" title="${escapeAttr(r.label)}">
+                <img src="${escapeAttr(proxyMediaUrl(r.url))}" alt="" />
+                <span>#${rIdx + 1} ${escapeHtml(r.label)}</span>
+              </span>
+            `
+              )
+              .join("")}
+            ${shot.audioUrl ? `<span class="ref-thumb"><span>Đã gắn file Thoại</span></span>` : ""}
+          </div>
+
+          <div class="bible-actions">
+            <button type="button" class="btn btn-ghost btn-xs js-gen-shot-keyframe" title="Tạo ảnh mở đầu cho cảnh này bằng Muse Image (160 đ)">
+              Tạo ảnh mở đầu (160 đ)
+            </button>
+            <label class="btn btn-ghost btn-xs file-label-btn">
+              Ảnh đầu
+              <input type="file" class="js-upload-start-frame" accept="image/png,image/jpeg,image/webp" hidden />
+            </label>
+            ${
+              shot.workflowMode === "start_end"
+                ? `<label class="btn btn-ghost btn-xs file-label-btn">
+                    Ảnh cuối
+                    <input type="file" class="js-upload-end-frame" accept="image/png,image/jpeg,image/webp" hidden />
+                  </label>`
+                : ""
+            }
+            <button type="button" class="btn btn-ghost btn-xs js-open-mic">Thu âm thoại</button>
+            <label class="btn btn-ghost btn-xs file-label-btn">
+              File thoại
+              <input type="file" class="js-upload-shot-audio" accept="audio/*" hidden />
+            </label>
+          </div>
+        </div>
+
+        <div class="shot-editor-col">
+          <div class="shot-top-bar">
+            <div class="shot-title-cluster">
+              <span class="shot-number-badge">CẢNH ${String(idx + 1).padStart(2, "0")}</span>
+              <input type="text" class="input-text input-sm js-shot-field" data-field="title" value="${escapeAttr(shot.title || "")}" placeholder="Tên cảnh quay" />
+            </div>
+            <div class="bible-actions">
+              <button type="button" class="btn btn-ghost btn-xs js-move-shot" data-dir="-1" ${idx === 0 ? "disabled" : ""} title="Đưa lên">&uarr;</button>
+              <button type="button" class="btn btn-ghost btn-xs js-move-shot" data-dir="1" ${idx === proj.shots.length - 1 ? "disabled" : ""} title="Đưa xuống">&darr;</button>
+              <button type="button" class="btn btn-danger-ghost btn-xs js-del-shot" title="Xoá cảnh">Xoá</button>
+            </div>
+          </div>
+
+          <div class="shot-controls-grid">
+            <div class="field-group">
+              <label>Chế độ quay</label>
+              <select class="input-select input-sm js-shot-mode">
+                ${WORKFLOW_MODES.map(
+                  (wm) => `<option value="${wm.id}" ${shot.workflowMode === wm.id ? "selected" : ""}>${escapeHtml(wm.label)}</option>`
+                ).join("")}
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label>Máy chủ KIXA</label>
+              <button type="button" class="btn btn-secondary btn-sm js-pick-shot-server" style="justify-content:space-between;overflow:hidden">
+                <span style="overflow:hidden;text-overflow:ellipsis">${escapeHtml(getModelLabel(shot.modelId))}</span>
+                <span>&#9662;</span>
+              </button>
+            </div>
+
+            <div class="field-group">
+              <label>Thời lượng (giây)</label>
+              <select class="input-select input-sm js-shot-field" data-field="duration">
+                ${[3, 4, 5, 6, 8, 10, 12, 15, 20, 30]
+                  .map((d) => `<option value="${d}" ${Number(shot.duration) === d ? "selected" : ""}>${d} giây</option>`)
+                  .join("")}
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label>Độ phân giải</label>
+              <select class="input-select input-sm js-shot-field" data-field="quality">
+                ${[
+                  { v: "720p", l: "720p HD (Tiết kiệm)" },
+                  { v: "1080p", l: "Full HD 1080p" },
+                  { v: "2k", l: "2K Điện ảnh" },
+                  { v: "4k", l: "4K Ultra HD" },
+                ]
+                  .map((q) => `<option value="${q.v}" ${(shot.quality || "720p") === q.v ? "selected" : ""}>${q.l}</option>`)
+                  .join("")}
+              </select>
+            </div>
+          </div>
+
+          <!-- Character & Location Tag Chips -->
+          <div class="tag-selector-row">
+            <span class="field-hint" style="margin:0">Khoá Nhân vật & Bối cảnh:</span>
+            ${proj.characters
+              .map((c) => {
+                const active = (shot.characterTags || []).includes(c.tag);
+                return `<button type="button" class="tag-chip js-toggle-char-tag ${active ? "selected" : ""}" data-tag="${escapeAttr(c.tag)}">${active ? "✓ " : "+ "}NV: ${escapeHtml(c.name)}</button>`;
+              })
+              .join("")}
+            ${proj.locations
+              .map((l) => {
+                const active = shot.locationTag === l.tag;
+                return `<button type="button" class="tag-chip js-toggle-loc-tag ${active ? "selected" : ""}" data-tag="${escapeAttr(l.tag)}">${active ? "✓ " : "+ "}BC: ${escapeHtml(l.name)}</button>`;
+              })
+              .join("")}
+          </div>
+
+          <div class="field-group">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <label>Góc máy &amp; Mô tả diễn xuất (Prompt)</label>
+              <button type="button" class="btn btn-ghost btn-xs js-ai-enhance-shot">AI Trau chuốt Prompt</button>
+            </div>
+            <input type="text" class="input-text input-sm js-shot-field" data-field="camera" value="${escapeAttr(shot.camera || "")}" placeholder="Cỡ cảnh & chuyển động camera (VD: Trung cảnh, dolly chậm, 50mm f/1.4)" />
+            <textarea class="input-textarea input-sm js-shot-field" data-field="actionPrompt" rows="2" placeholder="Mô tả hành động, ánh sáng, chuyển động của nhân vật trong cảnh...">${escapeHtml(shot.actionPrompt || "")}</textarea>
+          </div>
+
+          <div class="form-grid">
+            <div class="field-group">
+              <label>Lời thoại / Phụ đề cảnh này</label>
+              <input type="text" class="input-text input-sm js-shot-field" data-field="dialogue" value="${escapeAttr(shot.dialogue || "")}" placeholder="Nhập lời thoại nhân vật (nếu có)..." />
+            </div>
+            <div class="field-group">
+              <label>Âm thanh môi trường</label>
+              <input type="text" class="input-text input-sm js-shot-field" data-field="soundCue" value="${escapeAttr(shot.soundCue || "")}" placeholder="VD: Tiếng mưa đêm, tiếng bước chân..." />
+            </div>
+          </div>
+
+          <div class="shot-footer-bar">
+            <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+              <label class="checkbox-inline">
+                <input type="checkbox" class="js-shot-audio-chk" ${shot.enableAudio !== false ? "checked" : ""} />
+                <span>Tạo âm thanh tự động</span>
+              </label>
+              <span class="price-readout">
+                ${shot.estimatedCost ? `Giá báo: ${formatVnd(shot.estimatedCost)}` : `Giá gốc SV: ~${formatVnd(state.models.find((m) => m.id === shot.modelId)?.price_from || null)}`}
+              </span>
+            </div>
+
+            <div class="bible-actions">
+              <button type="button" class="btn btn-ghost btn-sm js-estimate-shot">Báo giá</button>
+              ${
+                shot.status === "queued"
+                  ? `<button type="button" class="btn btn-danger-ghost btn-sm js-cancel-shot">Huỷ &amp; Hoàn tiền</button>`
+                  : ""
+              }
+              ${
+                shot.videoUrl
+                  ? `<a class="btn btn-secondary btn-sm" href="${escapeAttr(proxyMediaUrl(shot.videoUrl, true, `Canh_${String(idx + 1).padStart(2, "0")}.mp4`))}" download="Canh_${String(idx + 1).padStart(2, "0")}.mp4">Tải MP4</a>`
+                  : ""
+              }
+              <button type="button" class="btn btn-primary btn-sm js-render-shot" ${
+                shot.status === "queued" || shot.status === "processing" ? "disabled" : ""
+              }>
+                ${shot.videoUrl ? "Render lại" : "Render Cảnh này"}
+              </button>
+            </div>
+          </div>
+        </div>
+      </article>
+    `;
+    })
+    .join("");
+}
+
+function renderCinemaTab() {
+  const proj = getActiveProject();
+  const readyShots = (proj.shots || []).filter((s) => Boolean(s.videoUrl));
+  const emptyEl = document.getElementById("cinema-empty-state");
+  const player = document.getElementById("cinema-player");
+  const strip = document.getElementById("cinema-timeline-strip");
+  const indicator = document.getElementById("cinema-shot-indicator");
+
+  if (!readyShots.length) {
+    emptyEl.classList.remove("hidden");
+    player.removeAttribute("src");
+    strip.innerHTML = "";
+    indicator.textContent = "Cảnh 0 / 0";
+    document.getElementById("cinema-subtitle-overlay").textContent = "";
+    return;
+  }
+
+  emptyEl.classList.add("hidden");
+  if (state.cinemaCurrentIndex >= readyShots.length) {
+    state.cinemaCurrentIndex = 0;
+  }
+
+  const currentShot = readyShots[state.cinemaCurrentIndex];
+  const targetSrc = proxyMediaUrl(currentShot.videoUrl);
+  if (player.getAttribute("data-raw-url") !== currentShot.videoUrl) {
+    player.setAttribute("data-raw-url", currentShot.videoUrl);
+    player.src = targetSrc;
+  }
+
+  const showSubs = document.getElementById("chk-show-subtitles").checked;
+  document.getElementById("cinema-subtitle-overlay").textContent =
+    showSubs && currentShot.dialogue ? currentShot.dialogue : "";
+  indicator.textContent = `Cảnh ${state.cinemaCurrentIndex + 1} / ${readyShots.length}`;
+
+  strip.innerHTML = readyShots
+    .map(
+      (s, i) => `
+      <div class="timeline-clip ${i === state.cinemaCurrentIndex ? "playing" : ""}" data-ready-idx="${i}">
+        <strong class="mono">#${String(i + 1).padStart(2, "0")} · ${s.duration || 5}s</strong>
+        <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px">${escapeHtml(s.title || "Cảnh phim")}</div>
+      </div>
+    `
+    )
+    .join("");
+}
+
+function renderAll() {
+  renderHeaderAndBadges();
+  renderScriptTab();
+  renderBibleTab();
+  renderStoryboard();
+  if (state.activeTab === "cinema") {
+    renderCinemaTab();
+  }
+}
+
+/* ======================== Actions: AI Screenwriter & Prompts ======================== */
+async function runAiScriptBreakdown() {
+  if (!hasEffectiveApiKey()) {
+    openModal("modal-wallet");
+    showToast("Hãy nhập KIXA API Key trước để gọi AI Biên kịch.", "info");
+    return;
+  }
+
+  const proj = getActiveProject();
+  const idea = document.getElementById("film-logline").value.trim();
+  if (idea.length < 6) {
+    showToast("Vui lòng nhập ý tưởng hoặc cốt truyện ít nhất 1 câu ở ô Ý tưởng / Kịch bản gốc.", "error");
+    return;
+  }
+
+  const btn = document.getElementById("btn-run-ai-breakdown");
+  const prevText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "AI Đạo diễn đang phân cảnh (~5-12 giây)...";
+
+  try {
+    const res = await apiFetch("/api/ai/script-breakdown", {
+      method: "POST",
+      body: JSON.stringify({
+        idea,
+        shotCount: Number(document.getElementById("ai-shot-count").value) || 5,
+        defaultDuration: Number(document.getElementById("ai-default-dur").value) || 5,
+        aspectRatio: proj.aspectRatio,
+        visualStyle: proj.visualStyle,
+        llmModel: document.getElementById("ai-llm-model").value,
+      }),
+    });
+
+    const bd = res.breakdown;
+    if (bd.title) proj.title = bd.title;
+    if (bd.logline) proj.logline = `${idea}\n\n[Tóm tắt]: ${bd.logline}`;
+
+    const preset = document.getElementById("global-preset-select")?.value || "balanced";
+
+    proj.characters = (bd.characters || []).map((c, i) => ({
+      id: uid("char"),
+      tag: c.tag || `char_${i + 1}`,
+      name: c.name || `Nhân vật ${i + 1}`,
+      role: c.role || "",
+      appearance: c.appearance || "",
+      imagePrompt: c.imagePrompt || c.appearance || "",
+      imageUrl: "",
+      status: "idle",
+    }));
+
+    proj.locations = (bd.locations || []).map((l, i) => ({
+      id: uid("loc"),
+      tag: l.tag || `loc_${i + 1}`,
+      name: l.name || `Bối cảnh ${i + 1}`,
+      atmosphere: l.atmosphere || "",
+      imagePrompt: l.imagePrompt || l.atmosphere || "",
+      imageUrl: "",
+      status: "idle",
+    }));
+
+    proj.shots = (bd.shots || []).map((s, i) => {
+      const mode = WORKFLOW_MODES.some((w) => w.id === s.workflowMode) ? s.workflowMode : "multi_ref";
+      return {
+        id: uid("shot"),
+        title: s.title || `Cảnh ${i + 1}`,
+        workflowMode: mode,
+        modelId: pickRecommendedModelId(mode, preset, state.models),
+        camera: s.camera || "",
+        duration: Number(s.duration) || 5,
+        quality: "720p",
+        enableAudio: true,
+        characterTags: Array.isArray(s.characterTags) ? s.characterTags : [],
+        locationTag: s.locationTag || "",
+        startFrameUrl: "",
+        endFrameUrl: "",
+        audioUrl: "",
+        actionPrompt: s.actionPrompt || "",
+        dialogue: s.dialogue || "",
+        soundCue: s.soundCue || "",
+        estimatedCost: null,
+        generationId: null,
+        generationCode: null,
+        status: "idle",
+        progress: 0,
+        videoUrl: "",
+        errorMsg: "",
+      };
+    });
+
+    scheduleSave(true);
+    renderAll();
+    const costNote = res.cost_vnd ? ` (Chi phí AI: ${ res.cost_vnd < 1 ? "< 1" : Math.ceil(res.cost_vnd) } đ)` : "";
+    showToast(`Đã tạo kịch bản "${proj.title}" với ${proj.characters.length} nhân vật và ${proj.shots.length} cảnh quay!${costNote}`, "success");
+    refreshWalletBalance(true);
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = prevText;
+  }
+}
+
+/* ======================== Actions: Muse Image & Video Generation ======================== */
+async function generateMuseImage({ prompt, aspectRatio = "16:9", refUrls = [] }) {
+  const imageModel = state.models.find((m) => analyzeModelCapabilities(m).isImage) || { id: "muse-image-sv1" };
+  const supportedRatios = ["16:9", "9:16", "1:1"];
+  const ratio = supportedRatios.includes(aspectRatio) ? aspectRatio : "16:9";
+
+  await ensureHttpsUrlsForProjectAssets(refUrls);
+  const httpsRefs = refUrls.map(resolveHttpsUrlSync).filter((u) => u.startsWith("http")).slice(0, 4);
+
+  const payload = {
+    model: imageModel.id,
+    prompt: prompt.slice(0, 5000),
+    aspect_ratio: ratio,
+    ...(httpsRefs.length ? { image_urls: httpsRefs } : {}),
+  };
+
+  const gen = await apiFetch("/api/kixa/generations", {
+    method: "POST",
+    headers: { "Idempotency-Key": uid("img") },
+    body: JSON.stringify(payload),
+  });
+
+  // Poll until image finishes
+  let current = gen;
+  let attempts = 0;
+  while ((current.status === "queued" || current.status === "processing") && attempts < 45) {
+    await new Promise((r) => setTimeout(r, 4000));
+    current = await apiFetch(`/api/kixa/generations/${encodeURIComponent(gen.id)}`);
+    attempts += 1;
+  }
+
+  if (current.status !== "succeeded") {
+    throw new Error(current?.error?.message || current?.error || "Tạo ảnh không thành công (đã hoàn tiền vào ví).");
+  }
+
+  const fileUrl = current?.output?.files?.[0]?.url;
+  if (!fileUrl) throw new Error("Không tìm thấy đường dẫn ảnh trả về.");
+  refreshWalletBalance(true);
+  return fileUrl;
+}
+
+async function estimateSingleShot(shot, silent = false) {
+  if (!hasEffectiveApiKey()) {
+    if (!silent) {
+      openModal("modal-wallet");
+      showToast("Vui lòng nhập KIXA API Key để lấy báo giá chính xác.", "info");
+    }
+    return null;
+  }
+  const proj = getActiveProject();
+  const model = state.models.find((m) => m.id === shot.modelId);
+  if (!model) throw new Error(`Không tìm thấy cấu hình máy chủ ${shot.modelId}`);
+
+  const refs = collectShotReferenceAssets(shot, proj);
+  await ensureHttpsUrlsForProjectAssets([...refs.map((r) => r.url), shot.audioUrl].filter(Boolean));
+
+  const payload = buildKixaPayload({
+    shot,
+    project: proj,
+    model,
+    resolveHttpsUrl: resolveHttpsUrlSync,
+  });
+
+  const est = await apiFetch("/api/kixa/estimate", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
+  shot.estimatedCost = est.cost;
+  scheduleSave(false);
+  renderStoryboard();
+  if (!silent) {
+    showToast(`Báo giá cảnh "${shot.title}": ${formatVnd(est.cost)}`, "success");
+  }
+  return est.cost;
+}
+
+async function submitSingleShotGeneration(shot, allowFailover = true) {
+  if (!hasEffectiveApiKey()) {
+    openModal("modal-wallet");
+    showToast("Hãy nhập KIXA API Key để bắt đầu render video.", "info");
+    return;
+  }
+
+  const proj = getActiveProject();
+  let model = state.models.find((m) => m.id === shot.modelId);
+  if (!model) {
+    shot.modelId = pickRecommendedModelId(shot.workflowMode, "balanced", state.models);
+    model = state.models.find((m) => m.id === shot.modelId);
+  }
+
+  const cap = analyzeModelCapabilities(model);
+  if (cap.isLipSync && !shot.audioUrl) {
+    showToast(`Cảnh "${shot.title}" đang chọn chế độ Khớp môi (Lip-Sync) — hãy bấm "Thu âm thoại" hoặc tải "File thoại" trước!`, "error");
+    return;
+  }
+
+  shot.errorMsg = "";
+  shot.status = "queued";
+  shot.progress = 5;
+  renderStoryboard();
+
+  try {
+    const refs = collectShotReferenceAssets(shot, proj);
+    await ensureHttpsUrlsForProjectAssets([...refs.map((r) => r.url), shot.audioUrl].filter(Boolean));
+
+    const payload = buildKixaPayload({
+      shot,
+      project: proj,
+      model,
+      resolveHttpsUrl: resolveHttpsUrlSync,
+    });
+
+    const headers = { "Idempotency-Key": uid("shot") };
+    if (shot.estimatedCost) {
+      headers["X-Expected-Price"] = String(shot.estimatedCost);
+    }
+
+    const gen = await apiFetch("/api/kixa/generations", {
+      method: "POST",
+      headers,
+      body: JSON.stringify(payload),
+    });
+
+    shot.generationId = gen.id;
+    shot.generationCode = gen.code || gen.id;
+    shot.status = gen.status || "queued";
+    shot.progress = gen.progress || 8;
+    if (gen.cost) shot.estimatedCost = gen.cost;
+
+    scheduleSave(true);
+    renderHeaderAndBadges();
+    renderStoryboard();
+    ensurePollingActive();
+    refreshWalletBalance(true);
+  } catch (err) {
+    // Price protection trigger: update price and notify user safely without charging
+    if (err.status === 409 && err.code === "price_changed" && err.payload?.price) {
+      shot.status = "idle";
+      shot.estimatedCost = err.payload.price;
+      shot.errorMsg = `Giá máy chủ vừa đổi thành ${formatVnd(err.payload.price)} (chưa trừ tiền). Bấm Render lần nữa để xác nhận giá mới.`;
+      scheduleSave(false);
+      renderStoryboard();
+      return;
+    }
+
+    // Automatic Server Maintenance Failover
+    if (allowFailover && (err.code === "server_maintenance" || err.status === 503)) {
+      const alt = findFallbackModel(shot.modelId, state.models, shot.workflowMode);
+      if (alt) {
+        showToast(`Máy chủ ${shot.modelId} đang bảo trì, tự động chuyển sang ${alt.id}...`, "info");
+        shot.modelId = alt.id;
+        shot.estimatedCost = null;
+        return await submitSingleShotGeneration(shot, false);
+      }
+    }
+
+    shot.status = "failed";
+    shot.errorMsg = err.message;
+    scheduleSave(false);
+    renderStoryboard();
+    showToast(err.message, "error");
+  }
+}
+
+function ensurePollingActive() {
+  if (state.pollTimer) return;
+  state.pollTimer = setInterval(pollRunningGenerations, 6000);
+}
+
+async function pollRunningGenerations() {
+  const activeShots = [];
+  for (const p of state.projects) {
+    for (const s of p.shots || []) {
+      if ((s.status === "queued" || s.status === "processing") && s.generationId) {
+        activeShots.push(s);
+      }
+    }
+  }
+
+  if (activeShots.length === 0) {
+    clearInterval(state.pollTimer);
+    state.pollTimer = null;
+    return;
+  }
+
+  let changed = false;
+  await Promise.all(
+    activeShots.map(async (shot) => {
+      try {
+        const res = await apiFetch(`/api/kixa/generations/${encodeURIComponent(shot.generationId)}`);
+        shot.status = res.status;
+        shot.progress = res.progress ?? shot.progress;
+        if (res.status === "succeeded") {
+          const url = res?.output?.files?.[0]?.url || "";
+          shot.videoUrl = url;
+          shot.progress = 100;
+          shot.errorMsg = "";
+          showToast(`Cảnh "${shot.title}" đã render xong!`, "success");
+          refreshWalletBalance(true);
+        } else if (res.status === "failed") {
+          shot.errorMsg =
+            (typeof res.error === "string" ? res.error : res.error?.message) ||
+            "Render thất bại (đã hoàn tiền tự động về ví KIXA).";
+          refreshWalletBalance(true);
+        }
+        changed = true;
+      } catch {
+        // Ignore transient network hiccup during polling
+      }
+    })
+  );
+
+  if (changed) {
+    scheduleSave(true);
+    renderAll();
+  }
+}
+
+/* ======================== Catalog Explorer Modal ======================== */
+function populateCatalogFilters() {
+  const famSelect = document.getElementById("catalog-family-filter");
+  famSelect.innerHTML = `<option value="">Tất cả dòng model (${state.models.length} SV)</option>`;
+  for (const f of state.families) {
+    const opt = document.createElement("option");
+    opt.value = f.id;
+    opt.textContent = `${f.name} (từ ${formatVnd(f.price_from)})`;
+    famSelect.appendChild(opt);
+  }
+}
+
+function renderCatalogModalList() {
+  const q = (document.getElementById("catalog-search").value || "").toLowerCase().trim();
+  const fam = document.getElementById("catalog-family-filter").value;
+  const audioOnly = document.getElementById("catalog-audio-only").checked;
+  const refOnly = document.getElementById("catalog-ref-only").checked;
+
+  const filtered = state.models
+    .filter((m) => {
+      const cap = analyzeModelCapabilities(m);
+      if (cap.isImage && state.catalogTargetShotId) return false;
+      if (fam && m.family !== fam) return false;
+      if (audioOnly && !cap.hasNativeAudio && !cap.isLipSync) return false;
+      if (refOnly && !cap.supportsMultiRef && !cap.supportsI2V) return false;
+      if (q) {
+        const hay = `${m.id} ${m.name} ${m.version || ""} ${m.label || ""} ${(m.tags || []).join(" ")}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    })
+    .slice(0, 120);
+
+  const listEl = document.getElementById("catalog-results-list");
+  if (!filtered.length) {
+    listEl.innerHTML = `<p class="panel-desc">Không tìm thấy máy chủ phù hợp bộ lọc.</p>`;
+    return;
+  }
+
+  listEl.innerHTML = filtered
+    .map((m) => {
+      const cap = analyzeModelCapabilities(m);
+      const badges = [];
+      if (cap.supportsMultiRef) badges.push("Đa ảnh mẫu");
+      if (cap.supportsStartEnd) badges.push("Start & End");
+      if (cap.isLipSync) badges.push("Khớp môi");
+      if (cap.hasNativeAudio) badges.push("Có tiếng");
+
+      return `
+        <div class="catalog-row">
+          <div class="catalog-row-meta">
+            <div class="catalog-row-title">${escapeHtml(m.name || m.id)}</div>
+            <div class="catalog-row-sub">
+              <span class="mono">${escapeHtml(m.id)}</span> · Giá từ <strong class="mono" style="color:var(--accent-gold)">${formatVnd(m.price_from)}</strong>
+              ${badges.length ? ` · ${badges.join(" · ")}` : ""}
+            </div>
+          </div>
+          ${
+            state.catalogTargetShotId
+              ? `<button type="button" class="btn btn-primary btn-xs js-select-catalog-model" data-model-id="${escapeAttr(m.id)}">Chọn SV này</button>`
+              : `<span class="mono" style="font-size:0.8rem;color:var(--accent-gold)">${formatVnd(m.price_from)}</span>`
+          }
+        </div>
+      `;
+    })
+    .join("");
+}
+
+/* ======================== Escape Utilities ======================== */
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function escapeAttr(str) {
+  return escapeHtml(str).replace(/"/g, "&quot;");
+}
+
+/* ======================== Event Wiring ======================== */
+function bindEvents() {
+  // Navigation tabs (Desktop + Mobile)
+  document.querySelectorAll(".stage-tab, .mob-tab").forEach((btn) => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+  });
+
+  document.getElementById("btn-goto-bible").addEventListener("click", () => switchTab("bible"));
+
+  // Close modal buttons & backdrop click
+  document.querySelectorAll("[data-close-modal]").forEach((btn) => {
+    btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
+  });
+  document.querySelectorAll(".modal-backdrop").forEach((bd) => {
+    bd.addEventListener("click", (e) => {
+      if (e.target === bd) bd.classList.add("hidden");
+    });
+  });
+
+  // Project switcher & creation
+  document.getElementById("project-select").addEventListener("change", (e) => {
+    state.activeProjectId = e.target.value;
+    state.cinemaCurrentIndex = 0;
+    scheduleSave(false);
+    renderAll();
+  });
+
+  document.getElementById("btn-new-project").addEventListener("click", () => {
+    const p = createBlankProject(state.projects.length + 1);
+    state.projects.unshift(p);
+    state.activeProjectId = p.id;
+    scheduleSave(true);
+    renderAll();
+    switchTab("script");
+    showToast("Đã tạo dự án phim ngắn mới!", "success");
+  });
+
+  document.getElementById("btn-delete-project").addEventListener("click", () => {
+    if (state.projects.length <= 1) {
+      state.projects = [createBlankProject(1)];
+    } else {
+      state.projects = state.projects.filter((p) => p.id !== state.activeProjectId);
+    }
+    state.activeProjectId = state.projects[0].id;
+    scheduleSave(true);
+    renderAll();
+    showToast("Đã xoá dự án phim.", "info");
+  });
+
+  // Script Tab live bindings
+  document.getElementById("film-title").addEventListener("input", (e) => {
+    getActiveProject().title = e.target.value;
+    renderHeaderAndBadges();
+    scheduleSave(false);
+  });
+  document.getElementById("film-aspect").addEventListener("change", (e) => {
+    getActiveProject().aspectRatio = e.target.value;
+    renderHeaderAndBadges();
+    renderStoryboard();
+    scheduleSave(true);
+  });
+  document.getElementById("film-style").addEventListener("change", (e) => {
+    getActiveProject().visualStyle = e.target.value;
+    scheduleSave(true);
+  });
+  document.getElementById("film-logline").addEventListener("input", (e) => {
+    getActiveProject().logline = e.target.value;
+    scheduleSave(false);
+  });
+  document.getElementById("btn-run-ai-breakdown").addEventListener("click", runAiScriptBreakdown);
+
+  // Wallet & Cloud Sync Modal
+  document.getElementById("btn-open-wallet").addEventListener("click", () => {
+    document.getElementById("input-kixa-key").value = state.apiKey;
+    openModal("modal-wallet");
+    if (hasEffectiveApiKey()) refreshWalletBalance(true);
+  });
+  document.getElementById("btn-sync-cloud").addEventListener("click", () => openModal("modal-wallet"));
+
+  document.getElementById("btn-toggle-key-vis").addEventListener("click", (e) => {
+    const inp = document.getElementById("input-kixa-key");
+    const isPwd = inp.type === "password";
+    inp.type = isPwd ? "text" : "password";
+    e.target.textContent = isPwd ? "Ẩn" : "Hiện";
+  });
+
+  document.getElementById("btn-save-verify-key").addEventListener("click", async () => {
+    state.apiKey = document.getElementById("input-kixa-key").value.trim();
+    localStorage.setItem("kixa_api_key", state.apiKey);
+    await refreshWalletBalance(false);
+  });
+
+  document.getElementById("btn-clear-key").addEventListener("click", () => {
+    state.apiKey = "";
+    localStorage.removeItem("kixa_api_key");
+    document.getElementById("input-kixa-key").value = "";
+    refreshWalletBalance(true);
+    showToast("Đã xoá API Key khỏi trình duyệt này.", "info");
+  });
+
+  document.getElementById("btn-cloud-push").addEventListener("click", () => pushProjectsToCloud(false));
+  document.getElementById("btn-cloud-pull").addEventListener("click", () => pullProjectsFromCloud());
+
+  document.getElementById("btn-import-kixa-orders").addEventListener("click", async () => {
+    if (!hasEffectiveApiKey()) {
+      showToast("Vui lòng lưu KIXA API Key trước.", "error");
+      return;
+    }
+    const drawer = document.getElementById("kixa-orders-drawer");
+    drawer.classList.remove("hidden");
+    drawer.innerHTML = `<span class="field-hint">Đang tải 15 đơn gần nhất từ ví KIXA...</span>`;
+    try {
+      const res = await apiFetch("/api/kixa/generations?page=1&limit=15");
+      const items = res.data || [];
+      if (!items.length) {
+        drawer.innerHTML = `<span class="field-hint">Chưa có đơn tạo video/ảnh nào trên tài khoản KIXA này.</span>`;
+        return;
+      }
+      drawer.innerHTML = items
+        .map((g) => {
+          const fileUrl = g?.output?.files?.[0]?.url || "";
+          return `
+            <div class="catalog-row">
+              <div class="catalog-row-meta">
+                <div class="catalog-row-title mono">${escapeHtml(g.code || g.id.slice(0, 8))} · ${escapeHtml(g.model)}</div>
+                <div class="catalog-row-sub">${escapeHtml(g.status)} · ${formatVnd(g.cost)}</div>
+              </div>
+              ${
+                fileUrl && g.output?.type === "video"
+                  ? `<button type="button" class="btn btn-secondary btn-xs js-import-order-shot" data-url="${escapeAttr(fileUrl)}" data-model="${escapeAttr(g.model)}">+ Đưa vào Phim</button>`
+                  : ""
+              }
+            </div>
+          `;
+        })
+        .join("");
+    } catch (err) {
+      drawer.innerHTML = `<span class="field-hint" style="color:var(--status-err)">${escapeHtml(err.message)}</span>`;
+    }
+  });
+
+  document.getElementById("kixa-orders-drawer").addEventListener("click", (e) => {
+    const btn = e.target.closest(".js-import-order-shot");
+    if (!btn) return;
+    const proj = getActiveProject();
+    proj.shots.push({
+      id: uid("shot"),
+      title: `Cảnh nhập từ KIXA (${proj.shots.length + 1})`,
+      workflowMode: "multi_ref",
+      modelId: btn.dataset.model || "seedance-2-6-sv1",
+      camera: "",
+      duration: 5,
+      quality: "720p",
+      enableAudio: true,
+      characterTags: [],
+      locationTag: "",
+      startFrameUrl: "",
+      endFrameUrl: "",
+      audioUrl: "",
+      actionPrompt: "",
+      dialogue: "",
+      soundCue: "",
+      estimatedCost: null,
+      generationId: null,
+      generationCode: null,
+      status: "succeeded",
+      progress: 100,
+      videoUrl: btn.dataset.url,
+      errorMsg: "",
+    });
+    scheduleSave(true);
+    renderAll();
+    showToast("Đã thêm video từ lịch sử KIXA vào dự án hiện tại!", "success");
+  });
+
+  // Tab 2: Character & World Bible events
+  document.getElementById("btn-add-character").addEventListener("click", () => {
+    const proj = getActiveProject();
+    proj.characters.push({
+      id: uid("char"),
+      tag: `char_${Date.now().toString(36)}`,
+      name: `Nhân vật ${proj.characters.length + 1}`,
+      role: "",
+      appearance: "",
+      imagePrompt: "",
+      imageUrl: "",
+      status: "idle",
+    });
+    scheduleSave(false);
+    renderAll();
+  });
+
+  document.getElementById("btn-add-location").addEventListener("click", () => {
+    const proj = getActiveProject();
+    proj.locations.push({
+      id: uid("loc"),
+      tag: `loc_${Date.now().toString(36)}`,
+      name: `Bối cảnh ${proj.locations.length + 1}`,
+      atmosphere: "",
+      imagePrompt: "",
+      imageUrl: "",
+      status: "idle",
+    });
+    scheduleSave(false);
+    renderAll();
+  });
+
+  document.getElementById("btn-render-all-bible").addEventListener("click", async () => {
+    if (!hasEffectiveApiKey()) {
+      openModal("modal-wallet");
+      showToast("Hãy nhập KIXA API Key để tạo ảnh nhân vật & bối cảnh (160 đ/ảnh).", "info");
+      return;
+    }
+    const proj = getActiveProject();
+    const pendingChars = proj.characters.filter((c) => !c.imageUrl && (c.imagePrompt || c.name));
+    const pendingLocs = proj.locations.filter((l) => !l.imageUrl && (l.imagePrompt || l.name));
+    if (!pendingChars.length && !pendingLocs.length) {
+      showToast("Tất cả nhân vật và bối cảnh đều đã có ảnh gốc!", "info");
+      return;
+    }
+
+    showToast(`Bắt đầu tạo ${pendingChars.length + pendingLocs.length} ảnh gốc qua Muse Image...`, "info");
+    await Promise.all([
+      ...pendingChars.map(async (c) => {
+        c.status = "rendering";
+        renderBibleTab();
+        try {
+          c.imageUrl = await generateMuseImage({
+            prompt: `${proj.visualStyle}. Nhân vật ${c.name}: ${c.imagePrompt || c.role}`,
+            aspectRatio: proj.aspectRatio,
+          });
+          c.status = "ready";
+        } catch (err) {
+          c.status = "idle";
+          showToast(`Lỗi tạo ảnh ${c.name}: ${err.message}`, "error");
+        }
+        renderAll();
+      }),
+      ...pendingLocs.map(async (l) => {
+        l.status = "rendering";
+        renderBibleTab();
+        try {
+          l.imageUrl = await generateMuseImage({
+            prompt: `${proj.visualStyle}. Bối cảnh không gian ${l.name}: ${l.imagePrompt}`,
+            aspectRatio: proj.aspectRatio,
+          });
+          l.status = "ready";
+        } catch (err) {
+          l.status = "idle";
+          showToast(`Lỗi tạo ảnh ${l.name}: ${err.message}`, "error");
+        }
+        renderAll();
+      }),
+    ]);
+    scheduleSave(true);
+  });
+
+  // Delegated events for Character & Location cards
+  document.getElementById("pane-bible").addEventListener("input", (e) => {
+    const proj = getActiveProject();
+    const charCard = e.target.closest("[data-char-id]");
+    if (charCard && e.target.classList.contains("js-char-field")) {
+      const c = proj.characters.find((x) => x.id === charCard.dataset.charId);
+      if (c) {
+        c[e.target.dataset.field] = e.target.value;
+        scheduleSave(false);
+      }
+    }
+    const locCard = e.target.closest("[data-loc-id]");
+    if (locCard && e.target.classList.contains("js-loc-field")) {
+      const l = proj.locations.find((x) => x.id === locCard.dataset.locId);
+      if (l) {
+        l[e.target.dataset.field] = e.target.value;
+        scheduleSave(false);
+      }
+    }
+  });
+
+  document.getElementById("pane-bible").addEventListener("click", async (e) => {
+    const proj = getActiveProject();
+    const charCard = e.target.closest("[data-char-id]");
+    if (charCard) {
+      const c = proj.characters.find((x) => x.id === charCard.dataset.charId);
+      if (!c) return;
+      if (e.target.closest(".js-del-char")) {
+        proj.characters = proj.characters.filter((x) => x.id !== c.id);
+        scheduleSave(true);
+        renderAll();
+        return;
+      }
+      if (e.target.closest(".js-gen-char-img")) {
+        if (!hasEffectiveApiKey()) {
+          openModal("modal-wallet");
+          return;
+        }
+        c.status = "rendering";
+        renderBibleTab();
+        try {
+          c.imageUrl = await generateMuseImage({
+            prompt: `${proj.visualStyle}. Nhân vật ${c.name} (${c.role || ""}): ${c.imagePrompt || c.name}`,
+            aspectRatio: proj.aspectRatio,
+            refUrls: c.imageUrl ? [c.imageUrl] : [],
+          });
+          c.status = "ready";
+          scheduleSave(true);
+          showToast(`Đã tạo ảnh gốc cho nhân vật ${c.name}!`, "success");
+        } catch (err) {
+          c.status = "idle";
+          showToast(err.message, "error");
+        }
+        renderAll();
+      }
+    }
+
+    const locCard = e.target.closest("[data-loc-id]");
+    if (locCard) {
+      const l = proj.locations.find((x) => x.id === locCard.dataset.locId);
+      if (!l) return;
+      if (e.target.closest(".js-del-loc")) {
+        proj.locations = proj.locations.filter((x) => x.id !== l.id);
+        scheduleSave(true);
+        renderAll();
+        return;
+      }
+      if (e.target.closest(".js-gen-loc-img")) {
+        if (!hasEffectiveApiKey()) {
+          openModal("modal-wallet");
+          return;
+        }
+        l.status = "rendering";
+        renderBibleTab();
+        try {
+          l.imageUrl = await generateMuseImage({
+            prompt: `${proj.visualStyle}. Bối cảnh ${l.name}: ${l.imagePrompt || l.name}, không có người`,
+            aspectRatio: proj.aspectRatio,
+            refUrls: l.imageUrl ? [l.imageUrl] : [],
+          });
+          l.status = "ready";
+          scheduleSave(true);
+          showToast(`Đã tạo ảnh gốc cho bối cảnh ${l.name}!`, "success");
+        } catch (err) {
+          l.status = "idle";
+          showToast(err.message, "error");
+        }
+        renderAll();
+      }
+    }
+  });
+
+  document.getElementById("pane-bible").addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!hasEffectiveApiKey()) {
+      openModal("modal-wallet");
+      showToast("Vui lòng nhập KIXA API Key để tải tệp tham chiếu lên KIXA.", "info");
+      e.target.value = "";
+      return;
+    }
+
+    const proj = getActiveProject();
+    const charCard = e.target.closest("[data-char-id]");
+    const locCard = e.target.closest("[data-loc-id]");
+
+    try {
+      showToast("Đang tải ảnh lên máy chủ KIXA...", "info");
+      const remoteUrl = await uploadBlobToKixa(file, file.name);
+      if (charCard) {
+        const c = proj.characters.find((x) => x.id === charCard.dataset.charId);
+        if (c) c.imageUrl = remoteUrl;
+      } else if (locCard) {
+        const l = proj.locations.find((x) => x.id === locCard.dataset.locId);
+        if (l) l.imageUrl = remoteUrl;
+      }
+      scheduleSave(true);
+      renderAll();
+      showToast("Tải ảnh tham chiếu lên thành công!", "success");
+    } catch (err) {
+      showToast(err.message, "error");
+    } finally {
+      e.target.value = "";
+    }
+  });
+
+  // Tab 3: Storyboard Batch Commands
+  document.getElementById("btn-add-shot").addEventListener("click", () => {
+    const proj = getActiveProject();
+    const preset = document.getElementById("global-preset-select").value;
+    proj.shots.push({
+      id: uid("shot"),
+      title: `Cảnh ${proj.shots.length + 1}`,
+      workflowMode: "multi_ref",
+      modelId: pickRecommendedModelId("multi_ref", preset, state.models),
+      camera: "Trung cảnh — Máy quay chuyển động mượt",
+      duration: 5,
+      quality: "720p",
+      enableAudio: true,
+      characterTags: proj.characters[0] ? [proj.characters[0].tag] : [],
+      locationTag: proj.locations[0] ? proj.locations[0].tag : "",
+      startFrameUrl: "",
+      endFrameUrl: "",
+      audioUrl: "",
+      actionPrompt: "",
+      dialogue: "",
+      soundCue: "",
+      estimatedCost: null,
+      generationId: null,
+      generationCode: null,
+      status: "idle",
+      progress: 0,
+      videoUrl: "",
+      errorMsg: "",
+    });
+    scheduleSave(false);
+    renderAll();
+  });
+
+  document.getElementById("btn-apply-preset-all").addEventListener("click", () => {
+    const proj = getActiveProject();
+    const preset = document.getElementById("global-preset-select").value;
+    for (const s of proj.shots) {
+      s.modelId = pickRecommendedModelId(s.workflowMode, preset, state.models);
+      s.estimatedCost = null;
+    }
+    scheduleSave(false);
+    renderStoryboard();
+    showToast("Đã cập nhật máy chủ tối ưu cho toàn bộ các cảnh!", "success");
+  });
+
+  document.getElementById("btn-open-catalog").addEventListener("click", () => {
+    state.catalogTargetShotId = null;
+    renderCatalogModalList();
+    openModal("modal-catalog");
+  });
+
+  document.getElementById("btn-estimate-all").addEventListener("click", async () => {
+    if (!hasEffectiveApiKey()) {
+      openModal("modal-wallet");
+      showToast("Hãy nhập KIXA API Key để tính báo giá chính xác cho cả phim.", "info");
+      return;
+    }
+    const proj = getActiveProject();
+    showToast(`Đang lấy báo giá chính xác cho ${proj.shots.length} cảnh từ KIXA...`, "info");
+    let sum = 0;
+    for (const s of proj.shots) {
+      try {
+        const c = await estimateSingleShot(s, true);
+        if (c) sum += c;
+      } catch (err) {
+        showToast(`Cảnh "${s.title}": ${err.message}`, "error");
+      }
+    }
+    showToast(`Tổng chi phí chính xác toàn phim (${proj.shots.length} cảnh): ${formatVnd(sum)}`, "success");
+  });
+
+  document.getElementById("btn-render-pending").addEventListener("click", async () => {
+    if (!hasEffectiveApiKey()) {
+      openModal("modal-wallet");
+      showToast("Hãy nhập KIXA API Key để bắt đầu render hàng loạt.", "info");
+      return;
+    }
+    const proj = getActiveProject();
+    const pending = proj.shots.filter(
+      (s) => !s.videoUrl && s.status !== "queued" && s.status !== "processing"
+    );
+    if (!pending.length) {
+      showToast("Tất cả các cảnh đều đã dựng xong hoặc đang chạy trong hàng đợi!", "info");
+      return;
+    }
+
+    const maxParallel = Math.min(state.wallet.concurrency || 10, 6);
+    showToast(`Đang gửi ${pending.length} cảnh vào hàng đợi KIXA (tối đa ${maxParallel} luồng song song)...`, "info");
+
+    const queue = [...pending];
+    const workers = Array.from({ length: Math.min(maxParallel, queue.length) }, async () => {
+      while (queue.length > 0) {
+        const nextShot = queue.shift();
+        if (nextShot) await submitSingleShotGeneration(nextShot, true);
+      }
+    });
+    await Promise.all(workers);
+  });
+
+  // Delegated events inside Storyboard shots
+  const shotsContainer = document.getElementById("shots-container");
+
+  shotsContainer.addEventListener("input", (e) => {
+    const card = e.target.closest("[data-shot-id]");
+    if (!card) return;
+    const shot = getActiveProject().shots.find((s) => s.id === card.dataset.shotId);
+    if (!shot) return;
+
+    if (e.target.classList.contains("js-shot-field")) {
+      const field = e.target.dataset.field;
+      shot[field] = field === "duration" ? Number(e.target.value) : e.target.value;
+      if (field === "duration" || field === "quality") {
+        shot.estimatedCost = null;
+      }
+      scheduleSave(false);
+    }
+  });
+
+  shotsContainer.addEventListener("change", async (e) => {
+    const card = e.target.closest("[data-shot-id]");
+    if (!card) return;
+    const proj = getActiveProject();
+    const shot = proj.shots.find((s) => s.id === card.dataset.shotId);
+    if (!shot) return;
+
+    if (e.target.classList.contains("js-shot-mode")) {
+      shot.workflowMode = e.target.value;
+      const preset = document.getElementById("global-preset-select").value;
+      shot.modelId = pickRecommendedModelId(shot.workflowMode, preset, state.models);
+      shot.estimatedCost = null;
+      scheduleSave(false);
+      renderStoryboard();
+      return;
+    }
+
+    if (e.target.classList.contains("js-shot-audio-chk")) {
+      shot.enableAudio = e.target.checked;
+      shot.estimatedCost = null;
+      scheduleSave(false);
+      return;
+    }
+
+    // File uploads on Shot card (start frame, end frame, audio track)
+    if (
+      e.target.classList.contains("js-upload-start-frame") ||
+      e.target.classList.contains("js-upload-end-frame") ||
+      e.target.classList.contains("js-upload-shot-audio")
+    ) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (!hasEffectiveApiKey()) {
+        openModal("modal-wallet");
+        e.target.value = "";
+        return;
+      }
+      try {
+        showToast(`Đang tải tệp "${file.name}" lên KIXA...`, "info");
+        const remoteUrl = await uploadBlobToKixa(file, file.name);
+        if (e.target.classList.contains("js-upload-start-frame")) shot.startFrameUrl = remoteUrl;
+        if (e.target.classList.contains("js-upload-end-frame")) shot.endFrameUrl = remoteUrl;
+        if (e.target.classList.contains("js-upload-shot-audio")) shot.audioUrl = remoteUrl;
+        scheduleSave(true);
+        renderStoryboard();
+        showToast("Đã đính kèm tệp vào cảnh quay!", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      } finally {
+        e.target.value = "";
+      }
+    }
+  });
+
+  shotsContainer.addEventListener("click", async (e) => {
+    const card = e.target.closest("[data-shot-id]");
+    if (!card) return;
+    const proj = getActiveProject();
+    const shotIdx = proj.shots.findIndex((s) => s.id === card.dataset.shotId);
+    const shot = proj.shots[shotIdx];
+    if (!shot) return;
+
+    if (e.target.closest(".js-del-shot")) {
+      proj.shots.splice(shotIdx, 1);
+      scheduleSave(true);
+      renderAll();
+      return;
+    }
+
+    const moveBtn = e.target.closest(".js-move-shot");
+    if (moveBtn) {
+      const dir = Number(moveBtn.dataset.dir);
+      const targetIdx = shotIdx + dir;
+      if (targetIdx >= 0 && targetIdx < proj.shots.length) {
+        const [item] = proj.shots.splice(shotIdx, 1);
+        proj.shots.splice(targetIdx, 0, item);
+        scheduleSave(true);
+        renderAll();
+      }
+      return;
+    }
+
+    const charChip = e.target.closest(".js-toggle-char-tag");
+    if (charChip) {
+      const tag = charChip.dataset.tag;
+      const set = new Set(shot.characterTags || []);
+      if (set.has(tag)) set.delete(tag);
+      else set.add(tag);
+      shot.characterTags = Array.from(set);
+      scheduleSave(false);
+      renderStoryboard();
+      return;
+    }
+
+    const locChip = e.target.closest(".js-toggle-loc-tag");
+    if (locChip) {
+      const tag = locChip.dataset.tag;
+      shot.locationTag = shot.locationTag === tag ? "" : tag;
+      scheduleSave(false);
+      renderStoryboard();
+      return;
+    }
+
+    if (e.target.closest(".js-pick-shot-server")) {
+      state.catalogTargetShotId = shot.id;
+      renderCatalogModalList();
+      openModal("modal-catalog");
+      return;
+    }
+
+    if (e.target.closest(".js-estimate-shot")) {
+      try {
+        await estimateSingleShot(shot, false);
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+      return;
+    }
+
+    if (e.target.closest(".js-render-shot")) {
+      await submitSingleShotGeneration(shot, true);
+      return;
+    }
+
+    if (e.target.closest(".js-cancel-shot") && shot.generationId) {
+      try {
+        await apiFetch(`/api/kixa/generations/${encodeURIComponent(shot.generationId)}/cancel`, {
+          method: "POST",
+        });
+        shot.status = "cancelled";
+        scheduleSave(false);
+        renderStoryboard();
+        refreshWalletBalance(true);
+        showToast("Đã huỷ đơn và hoàn tiền về ví KIXA!", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+      return;
+    }
+
+    if (e.target.closest(".js-gen-shot-keyframe")) {
+      if (!hasEffectiveApiKey()) {
+        openModal("modal-wallet");
+        return;
+      }
+      const btn = e.target.closest(".js-gen-shot-keyframe");
+      btn.disabled = true;
+      btn.textContent = "Đang vẽ ảnh (160 đ)...";
+      try {
+        const refs = collectShotReferenceAssets(shot, proj).map((r) => r.url);
+        const url = await generateMuseImage({
+          prompt: `${proj.visualStyle}. ${shot.camera || ""}. ${shot.actionPrompt || shot.title}`,
+          aspectRatio: proj.aspectRatio,
+          refUrls: refs,
+        });
+        shot.startFrameUrl = url;
+        scheduleSave(true);
+        renderStoryboard();
+        showToast("Đã tạo ảnh mở đầu cho cảnh! Bạn có thể duyệt bố cục trước khi dựng video.", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Tạo ảnh mở đầu (160 đ)";
+      }
+      return;
+    }
+
+    if (e.target.closest(".js-ai-enhance-shot")) {
+      if (!hasEffectiveApiKey()) {
+        openModal("modal-wallet");
+        return;
+      }
+      const btn = e.target.closest(".js-ai-enhance-shot");
+      btn.disabled = true;
+      btn.textContent = "Đang viết...";
+      try {
+        const model = state.models.find((m) => m.id === shot.modelId);
+        const refs = collectShotReferenceAssets(shot, proj);
+        const mentionTokens = refs.map((r, i) => ({
+          token: `@Image${i + 1}`,
+          label: r.label,
+        }));
+        const res = await apiFetch("/api/ai/enhance-prompt", {
+          method: "POST",
+          body: JSON.stringify({
+            prompt: shot.actionPrompt || shot.title,
+            camera: shot.camera,
+            dialogue: shot.dialogue,
+            soundCue: shot.soundCue,
+            visualStyle: proj.visualStyle,
+            mentionTokens,
+            llmModel: document.getElementById("ai-llm-model").value,
+          }),
+        });
+        if (res.prompt) {
+          shot.actionPrompt = res.prompt;
+          scheduleSave(false);
+          renderStoryboard();
+          showToast("Đã nâng cấp mô tả cảnh chuẩn điện ảnh!", "success");
+        }
+      } catch (err) {
+        showToast(err.message, "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "AI Trau chuốt Prompt";
+      }
+      return;
+    }
+
+    if (e.target.closest(".js-open-mic")) {
+      state.recordingTargetShotId = shot.id;
+      state.recordedBlob = null;
+      document.getElementById("recorder-dialogue-text").textContent =
+        shot.dialogue || "Đọc lời thoại của nhân vật cho cảnh quay này...";
+      document.getElementById("recorder-timer").textContent = "00:00";
+      document.getElementById("recorder-preview-audio").classList.add("hidden");
+      document.getElementById("btn-rec-upload").classList.add("hidden");
+      document.getElementById("btn-rec-toggle").textContent = "Bắt đầu thu âm";
+      openModal("modal-recorder");
+    }
+  });
+
+  // Catalog Filters & Server Selection
+  ["catalog-search", "catalog-family-filter", "catalog-audio-only", "catalog-ref-only"].forEach((id) => {
+    document.getElementById(id).addEventListener("input", renderCatalogModalList);
+    document.getElementById(id).addEventListener("change", renderCatalogModalList);
+  });
+
+  document.getElementById("catalog-results-list").addEventListener("click", (e) => {
+    const btn = e.target.closest(".js-select-catalog-model");
+    if (!btn || !state.catalogTargetShotId) return;
+    const shot = getActiveProject().shots.find((s) => s.id === state.catalogTargetShotId);
+    if (shot) {
+      shot.modelId = btn.dataset.modelId;
+      shot.estimatedCost = null;
+      scheduleSave(false);
+      renderStoryboard();
+      showToast(`Đã chọn máy chủ ${shot.modelId} cho cảnh "${shot.title}"`, "success");
+    }
+    closeModal("modal-catalog");
+  });
+
+  // Voice Recorder Modal Controls
+  const voiceRecorder = new VoiceRecorderController({
+    onTick: (sec) => {
+      const m = String(Math.floor(sec / 60)).padStart(2, "0");
+      const s = String(sec % 60).padStart(2, "0");
+      document.getElementById("recorder-timer").textContent = `${m}:${s}`;
+    },
+    onFinished: (blob, filename) => {
+      state.recordedBlob = blob;
+      state.recordedFilename = filename;
+      const audioEl = document.getElementById("recorder-preview-audio");
+      audioEl.src = URL.createObjectURL(blob);
+      audioEl.classList.remove("hidden");
+      document.getElementById("btn-rec-upload").classList.remove("hidden");
+      document.getElementById("btn-rec-toggle").textContent = "Thu lại";
+    },
+  });
+
+  document.getElementById("btn-rec-toggle").addEventListener("click", async () => {
+    if (voiceRecorder.isRecording) {
+      voiceRecorder.stop();
+    } else {
+      try {
+        await voiceRecorder.start();
+        document.getElementById("btn-rec-toggle").textContent = "Dừng thu âm";
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+  });
+
+  document.getElementById("btn-rec-upload").addEventListener("click", async () => {
+    if (!state.recordedBlob || !state.recordingTargetShotId) return;
+    if (!hasEffectiveApiKey()) {
+      closeModal("modal-recorder");
+      openModal("modal-wallet");
+      return;
+    }
+    const btn = document.getElementById("btn-rec-upload");
+    btn.disabled = true;
+    btn.textContent = "Đang tải bản thu lên KIXA...";
+    try {
+      const remoteUrl = await uploadBlobToKixa(state.recordedBlob, state.recordedFilename);
+      const shot = getActiveProject().shots.find((s) => s.id === state.recordingTargetShotId);
+      if (shot) {
+        shot.audioUrl = remoteUrl;
+        scheduleSave(true);
+        renderStoryboard();
+      }
+      closeModal("modal-recorder");
+      showToast("Đã gắn bản thu âm thoại vào cảnh quay!", "success");
+    } catch (err) {
+      showToast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Dùng bản thu này cho cảnh";
+    }
+  });
+
+  // Tab 4: Cinema Continuous Playback & Exports
+  const player = document.getElementById("cinema-player");
+
+  player.addEventListener("ended", () => {
+    if (!state.cinemaPlayingAll) return;
+    const readyShots = (getActiveProject().shots || []).filter((s) => Boolean(s.videoUrl));
+    if (state.cinemaCurrentIndex + 1 < readyShots.length) {
+      state.cinemaCurrentIndex += 1;
+      renderCinemaTab();
+      player.play().catch(() => {});
+    } else {
+      state.cinemaPlayingAll = false;
+    }
+  });
+
+  document.getElementById("btn-play-all-film").addEventListener("click", () => {
+    const readyShots = (getActiveProject().shots || []).filter((s) => Boolean(s.videoUrl));
+    if (!readyShots.length) {
+      showToast("Chưa có cảnh video nào đã render để chiếu.", "info");
+      return;
+    }
+    state.cinemaPlayingAll = true;
+    state.cinemaCurrentIndex = 0;
+    renderCinemaTab();
+    player.play().catch(() => {});
+  });
+
+  document.getElementById("btn-stop-film").addEventListener("click", () => {
+    state.cinemaPlayingAll = false;
+    player.pause();
+    player.currentTime = 0;
+  });
+
+  document.getElementById("chk-show-subtitles").addEventListener("change", renderCinemaTab);
+
+  document.getElementById("cinema-timeline-strip").addEventListener("click", (e) => {
+    const clip = e.target.closest("[data-ready-idx]");
+    if (!clip) return;
+    state.cinemaCurrentIndex = Number(clip.dataset.readyIdx);
+    renderCinemaTab();
+    player.play().catch(() => {});
+  });
+
+  document.getElementById("btn-merge-movie").addEventListener("click", async () => {
+    const proj = getActiveProject();
+    const wrap = document.getElementById("merge-progress-wrap");
+    const bar = document.getElementById("merge-progress-bar");
+    const txt = document.getElementById("merge-progress-text");
+    const btn = document.getElementById("btn-merge-movie");
+
+    btn.disabled = true;
+    wrap.classList.remove("hidden");
+    try {
+      const { blob, extension } = await mergeFilmInBrowser({
+        shots: proj.shots,
+        project: proj,
+        targetShortEdge: Number(document.getElementById("export-resolution").value) || 1080,
+        burnSubtitles: document.getElementById("chk-burn-subtitles").checked,
+        apiKey: state.apiKey,
+        onProgress: (pct, caption) => {
+          bar.style.width = `${pct}%`;
+          txt.textContent = caption;
+        },
+      });
+      const safeName = (proj.title || "Phim_Ngan_AI").replace(/\s+/g, "_");
+      triggerBlobDownload(blob, `${safeName}_Full.${extension}`);
+      showToast(`Đã xuất file phim hoàn chỉnh (.${extension})!`, "success");
+    } catch (err) {
+      showToast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+      setTimeout(() => wrap.classList.add("hidden"), 4000);
+    }
+  });
+
+  document.getElementById("btn-download-srt").addEventListener("click", () => {
+    const proj = getActiveProject();
+    const srt = buildSrtSubtitles(proj.shots || []);
+    if (!srt.trim()) {
+      showToast("Chưa có cảnh nào có lời thoại để xuất file phụ đề .SRT.", "info");
+      return;
+    }
+    const blob = new Blob([srt], { type: "text/plain;charset=utf-8" });
+    triggerBlobDownload(blob, `${(proj.title || "Phim").replace(/\s+/g, "_")}.srt`);
+  });
+
+  document.getElementById("btn-download-zip").addEventListener("click", async () => {
+    const proj = getActiveProject();
+    const readyShots = (proj.shots || []).filter((s) => Boolean(s.videoUrl));
+    if (!readyShots.length) {
+      showToast("Hãy render ít nhất 1 cảnh video trước khi tải gói .ZIP.", "info");
+      return;
+    }
+
+    const btn = document.getElementById("btn-download-zip");
+    const orig = btn.textContent;
+    btn.disabled = true;
+
+    try {
+      const entries = [];
+      for (let i = 0; i < readyShots.length; i++) {
+        btn.textContent = `Đang đóng gói cảnh ${i + 1}/${readyShots.length}...`;
+        const resp = await fetch(proxyMediaUrl(readyShots[i].videoUrl), {
+          headers: state.apiKey ? { "X-Kixa-Key": state.apiKey } : {},
+        });
+        if (!resp.ok) throw new Error(`Không tải được cảnh ${i + 1}`);
+        const buf = new Uint8Array(await resp.arrayBuffer());
+        const slug = (readyShots[i].title || `Shot_${i + 1}`).replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 32);
+        entries.push({
+          name: `${String(i + 1).padStart(2, "0")}_${slug}.mp4`,
+          data: buf,
+        });
+      }
+
+      const srt = buildSrtSubtitles(readyShots);
+      if (srt.trim()) {
+        entries.push({ name: "Phu_De_Phim.srt", data: srt });
+      }
+      entries.push({ name: "Du_An.kixafilm.json", data: JSON.stringify(proj, null, 2) });
+
+      const zipBlob = createStoredZipBlob(entries);
+      triggerBlobDownload(zipBlob, `${(proj.title || "Kixa_ShortFilm").replace(/\s+/g, "_")}_Pack.zip`);
+      showToast("Đã tải trọn gói cảnh gốc chất lượng 100% + phụ đề .SRT!", "success");
+    } catch (err) {
+      showToast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = orig;
+    }
+  });
+
+  // Project JSON Export (with Mobile Native Web Share support!) & Import
+  document.getElementById("btn-export-project-json").addEventListener("click", async () => {
+    const proj = getActiveProject();
+    const jsonStr = JSON.stringify(proj, null, 2);
+    const filename = `${(proj.title || "kixa_film").replace(/\s+/g, "_")}.kixafilm.json`;
+    const blob = new Blob([jsonStr], { type: "application/json" });
+    const file = new File([blob], filename, { type: "application/json" });
+
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({
+          title: proj.title,
+          text: `Dự án phim ngắn AI: ${proj.title}`,
+          files: [file],
+        });
+        return;
+      } catch {
+        // Fallback to direct download if share sheet dismissed
+      }
+    }
+    triggerBlobDownload(blob, filename);
+  });
+
+  document.getElementById("input-import-project").addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const imported = JSON.parse(text);
+      if (!imported || !Array.isArray(imported.shots)) {
+        throw new Error("Tệp không đúng định dạng dự án .kixafilm.json");
+      }
+      imported.id = uid("proj");
+      state.projects.unshift(imported);
+      state.activeProjectId = imported.id;
+      scheduleSave(true);
+      renderAll();
+      showToast(`Đã nhập dự án "${imported.title}" thành công!`, "success");
+    } catch (err) {
+      showToast(err.message, "error");
+    } finally {
+      e.target.value = "";
+    }
+  });
+}
+
+/* ======================== Bootstrap ======================== */
+async function initStudio() {
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
+
+  const saved = await dbGet("studio_state").catch(() => null);
+  if (saved && Array.isArray(saved.projects) && saved.projects.length > 0) {
+    state.projects = saved.projects;
+    state.activeProjectId = saved.activeProjectId || saved.projects[0].id;
+    state.uploadedAssetCache = saved.uploadedAssetCache || {};
+  } else {
+    const demo = createShowcaseProject();
+    state.projects = [demo];
+    state.activeProjectId = demo.id;
+  }
+
+  bindEvents();
+  renderAll();
+
+  // Check Worker health capabilities (KV sync, preconfigured Worker secret)
+  try {
+    const health = await apiFetch("/api/health");
+    state.kvSyncAvailable = Boolean(health.kvSyncAvailable);
+    state.serverHasDefaultKey = Boolean(health.serverKeyConfigured);
+    const syncDesc = document.getElementById("cloud-sync-status-desc");
+    if (syncDesc && state.kvSyncAvailable) {
+      syncDesc.textContent =
+        "Cloudflare KV Sync đang BẬT! Nhập cùng 1 KIXA API Key trên máy tính và điện thoại để đẩy/tải dự án tức thì.";
+    }
+  } catch {}
+
+  await Promise.all([loadKixaCatalog(), refreshWalletBalance(true)]);
+  ensurePollingActive();
+}
+
+initStudio();

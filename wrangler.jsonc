@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "kixa-cinestudio",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "observability": {
+    "enabled": true
+  },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application"
+  }
+  // Optional Cloud Sync across Desktop & Mobile:
+  // Run `npm run deploy:kv` (or bind a KV namespace named `PROJECTS_KV` in Cloudflare Dashboard)
+  // to automatically sync projects across devices using your KIXA API Key hash.
+}

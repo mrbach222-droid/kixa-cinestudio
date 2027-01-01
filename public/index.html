@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#101216" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="KIXA CineStudio — Bàn dựng phim ngắn AI trọn gói từ kịch bản, khoá mặt nhân vật, storyboard hàng loạt tới ghép xuất phim MP4." />
+  <title>KIXA CineStudio — Xưởng Làm Phim Ngắn AI</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="/assets/icon.svg" />
+  <link rel="apple-touch-icon" href="/assets/icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Studio Header -->
+    <header class="studio-header">
+      <div class="brand-cluster">
+        <img src="/assets/icon.svg" alt="KIXA CineStudio" class="brand-logo" width="34" height="34" />
+        <div class="brand-titles">
+          <h1 class="brand-name">KIXA CineStudio</h1>
+          <span class="brand-sub" id="catalog-status-badge">Đang tải máy chủ KIXA...</span>
+        </div>
+      </div>
+
+      <div class="project-bar">
+        <label for="project-select" class="sr-only">Chọn dự án phim</label>
+        <select id="project-select" class="input-select project-picker" aria-label="Chọn dự án phim"></select>
+        <button type="button" id="btn-new-project" class="btn btn-ghost btn-sm" title="Tạo bộ phim ngắn mới">
+          + Phim mới
+        </button>
+      </div>
+
+      <div class="account-cluster">
+        <button type="button" id="btn-sync-cloud" class="btn btn-ghost btn-sm hide-xs" title="Đồng bộ dự án giữa Máy tính và Điện thoại">
+          <span class="dot-status" id="sync-dot"></span>
+          <span id="sync-label">Lưu tự động</span>
+        </button>
+        <button type="button" id="btn-open-wallet" class="wallet-button" aria-label="Cấu hình KIXA API Key và Ví">
+          <span class="wallet-dot" id="key-status-dot"></span>
+          <span class="wallet-balance" id="wallet-balance-text">Nhập API Key</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Desktop Workflow Navigation -->
+    <nav class="stage-nav" aria-label="Các bước sản xuất phim ngắn">
+      <button type="button" class="stage-tab active" data-tab="script" id="nav-tab-script">
+        <span class="stage-num">01</span>
+        <span class="stage-text">Kịch bản &amp; AI Đạo diễn</span>
+      </button>
+      <button type="button" class="stage-tab" data-tab="bible" id="nav-tab-bible">
+        <span class="stage-num">02</span>
+        <span class="stage-text">Nhân vật &amp; Bối cảnh</span>
+        <span class="stage-count" id="badge-bible-count">0</span>
+      </button>
+      <button type="button" class="stage-tab" data-tab="storyboard" id="nav-tab-storyboard">
+        <span class="stage-num">03</span>
+        <span class="stage-text">Storyboard &amp; Render</span>
+        <span class="stage-count" id="badge-shot-count">0</span>
+      </button>
+      <button type="button" class="stage-tab" data-tab="cinema" id="nav-tab-cinema">
+        <span class="stage-num">04</span>
+        <span class="stage-text">Phòng chiếu &amp; Xuất phim</span>
+        <span class="stage-count" id="badge-ready-count">0</span>
+      </button>
+    </nav>
+
+    <!-- Main Workspace -->
+    <main class="studio-main">
+      <!-- TAB 1: SCRIPT & AI DIRECTOR -->
+      <section class="tab-pane active" id="pane-script" aria-labelledby="nav-tab-script">
+        <div class="two-col-layout">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Thiết lập Bộ phim &amp; Cốt truyện</h2>
+                <p class="panel-desc">Định hình tỷ lệ khung hình, phong cách hình ảnh chủ đạo và để AI trên KIXA tự chia cảnh chi tiết.</p>
+              </div>
+              <button type="button" id="btn-delete-project" class="btn btn-danger-ghost btn-sm">Xoá phim này</button>
+            </div>
+
+            <div class="form-grid">
+              <div class="field-group full-width">
+                <label for="film-title">Tên phim ngắn</label>
+                <input type="text" id="film-title" class="input-text" placeholder="VD: Chuyến Tàu Đêm Cuối Năm" />
+              </div>
+
+              <div class="field-group">
+                <label for="film-aspect">Tỷ lệ khung hình gốc</label>
+                <select id="film-aspect" class="input-select">
+                  <option value="16:9">16:9 — Ngang điện ảnh / YouTube</option>
+                  <option value="9:16">9:16 — Dọc Reels / TikTok / Shorts</option>
+                  <option value="21:9">21:9 — Màn ảnh rộng Anamorphic</option>
+                  <option value="1:1">1:1 — Khung vuông</option>
+                </select>
+              </div>
+
+              <div class="field-group">
+                <label for="film-style">Phong cách hình ảnh (Visual Anchor)</label>
+                <select id="film-style" class="input-select">
+                  <option value="Điện ảnh 35mm chân thực, ánh sáng chiều sâu Kodak Vision3 500T, hạt phim tự nhiên">Điện ảnh 35mm chân thực (Kodak Vision3)</option>
+                  <option value="Hoạt hình Anime điện ảnh phong cách Makoto Shinkai, ánh sáng bầu trời giàu cảm xúc, chi tiết tinh tế">Anime điện ảnh Nhật Bản</option>
+                  <option value="Hoạt hình 3D Pixar / Disney chất lượng cao, ánh sáng ấm áp, biểu cảm sống động">Hoạt hình 3D Cinema</option>
+                  <option value="Cyberpunk Neo-Noir châu Á, ánh đèn neon phản chiếu mặt đường ướt, ống kính anamorphic">Neo-Noir / Cyberpunk Đô thị</option>
+                  <option value="Cổ trang điện ảnh Á Đông, ánh sáng tự nhiên sương mờ, trang phục tinh xảo">Cổ trang / Sử thi Á Đông</option>
+                  <option value="Phim tài liệu hoài cổ thập niên 1990, màu phim ấm VHS/16mm chân thực">Hoài cổ Việt Nam thập niên 90</option>
+                </select>
+              </div>
+
+              <div class="field-group full-width">
+                <label for="film-logline">Ý tưởng / Kịch bản gốc</label>
+                <textarea id="film-logline" class="input-textarea" rows="6" placeholder="Nhập cốt truyện hoặc kịch bản sơ bộ của bạn. Ví dụ: Lúc 2 giờ sáng trên cầu Thủ Thiêm sau cơn mưa, Nam (nhiếp ảnh gia trẻ mặc áo khoác xanh rêu) tình cờ chụp được bóng dáng một cô gái đứng dưới ánh đèn vàng..."></textarea>
+              </div>
+
+              <div class="field-group">
+                <label for="ai-shot-count">Số cảnh (Shots) muốn chia</label>
+                <input type="number" id="ai-shot-count" class="input-text" min="2" max="20" value="5" />
+              </div>
+
+              <div class="field-group">
+                <label for="ai-default-dur">Thời lượng mặc định / cảnh</label>
+                <select id="ai-default-dur" class="input-select">
+                  <option value="4">4 giây / cảnh</option>
+                  <option value="5" selected>5 giây / cảnh</option>
+                  <option value="8">8 giây / cảnh</option>
+                  <option value="10">10 giây / cảnh</option>
+                  <option value="15">15 giây / cảnh</option>
+                </select>
+              </div>
+
+              <div class="field-group full-width">
+                <label for="ai-llm-model">Model AI Biên kịch (dùng chung ví KIXA ~1–3 đ / kịch bản)</label>
+                <select id="ai-llm-model" class="input-select">
+                  <option value="z-ai/glm-5.3-flash">GLM-5.3-Flash (Nhanh &amp; siêu tiết kiệm · 575 đ/1M token)</option>
+                  <option value="deepseek/deepseek-v4.1-flash-1214">DeepSeek-V4.1-Flash-1214 (Biên kịch sâu sắc · 1.000 đ/1M token)</option>
+                  <option value="deepseek/deepseek-v4.1-flash-1017">DeepSeek-V4.1-Flash-1017 (Ổn định · 1.000 đ/1M token)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="action-row">
+              <button type="button" id="btn-run-ai-breakdown" class="btn btn-primary">
+                AI Viết Kịch Bản &amp; Chia Cảnh Tự Động
+              </button>
+              <button type="button" id="btn-goto-bible" class="btn btn-secondary">
+                Sang bước Nhân vật &amp; Bối cảnh &rarr;
+              </button>
+            </div>
+          </div>
+
+          <!-- Script Overview Summary Card -->
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Tổng quan Cấu trúc Phim hiện tại</h2>
+                <p class="panel-desc">Tóm tắt tiến độ từ kịch bản tới các cảnh quay trong dự án này.</p>
+              </div>
+            </div>
+
+            <div class="stats-strip" id="project-overview-stats"></div>
+
+            <div class="script-outline-list" id="script-outline-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: CHARACTER & WORLD BIBLE -->
+      <section class="tab-pane" id="pane-bible" aria-labelledby="nav-tab-bible">
+        <div class="section-toolbar">
+          <div>
+            <h2 class="section-heading">Hồ sơ Nhân vật &amp; Bối cảnh cố định</h2>
+            <p class="section-sub">Tạo ảnh gốc bằng <strong>Muse Image (160 đ/ảnh)</strong> hoặc tải ảnh từ điện thoại/máy tính lên. Gắn vào cảnh nào là hệ thống tự khoá đúng khuôn mặt &amp; không gian đó.</p>
+          </div>
+          <div class="toolbar-actions">
+            <button type="button" id="btn-add-character" class="btn btn-primary btn-sm">+ Thêm Nhân vật</button>
+            <button type="button" id="btn-add-location" class="btn btn-secondary btn-sm">+ Thêm Bối cảnh</button>
+            <button type="button" id="btn-render-all-bible" class="btn btn-ghost btn-sm">Tạo tất cả ảnh chưa có (160 đ/ảnh)</button>
+          </div>
+        </div>
+
+        <div class="bible-section">
+          <h3 class="sub-heading">Nhân vật trong phim</h3>
+          <div class="bible-grid" id="characters-grid"></div>
+        </div>
+
+        <div class="bible-section">
+          <h3 class="sub-heading">Bối cảnh &amp; Không gian</h3>
+          <div class="bible-grid" id="locations-grid"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: STORYBOARD & BATCH RENDER -->
+      <section class="tab-pane" id="pane-storyboard" aria-labelledby="nav-tab-storyboard">
+        <div class="storyboard-command-bar">
+          <div class="command-info">
+            <h2 class="section-heading">Bàn dựng Storyboard &amp; Hàng đợi Render</h2>
+            <p class="section-sub" id="batch-cost-summary">Chọn máy chủ tối ưu cho từng cảnh, xem trước báo giá VNĐ và render song song.</p>
+          </div>
+          <div class="command-buttons">
+            <button type="button" id="btn-add-shot" class="btn btn-secondary btn-sm">+ Thêm Cảnh</button>
+            <button type="button" id="btn-estimate-all" class="btn btn-ghost btn-sm">Báo giá toàn phim</button>
+            <button type="button" id="btn-render-pending" class="btn btn-primary btn-sm">Render các cảnh chưa dựng</button>
+          </div>
+        </div>
+
+        <!-- Default Server Preset Selector Bar -->
+        <div class="preset-bar">
+          <div class="preset-item">
+            <label for="global-preset-select">Gói máy chủ ưu tiên khi thêm cảnh:</label>
+            <select id="global-preset-select" class="input-select input-sm">
+              <option value="balanced">Cân bằng Chất lượng &amp; Giá (Seedance 2.6 SV1 / Kling 4.0)</option>
+              <option value="budget">Siêu tiết kiệm nháp nhanh (Muse Video 2 SV1 · từ 70 đ)</option>
+              <option value="cinema_audio">Điện ảnh có tiếng đồng bộ (Seedance 2.6 SV9/SV12 · MiniMax H3)</option>
+              <option value="pro_multiref">Đa tham chiếu cao cấp (Wan 3.0 Prime / Seedance 2.6 SV15)</option>
+            </select>
+          </div>
+          <button type="button" id="btn-apply-preset-all" class="btn btn-ghost btn-xs">Áp dụng cho tất cả cảnh</button>
+          <button type="button" id="btn-open-catalog" class="btn btn-ghost btn-xs">Tra cứu Máy chủ KIXA</button>
+        </div>
+
+        <div class="shots-list" id="shots-container"></div>
+      </section>
+
+      <!-- TAB 4: CINEMA PREVIEW & EXPORT -->
+      <section class="tab-pane" id="pane-cinema" aria-labelledby="nav-tab-cinema">
+        <div class="cinema-layout">
+          <div class="cinema-stage-card panel">
+            <div class="cinema-screen-wrap" id="cinema-screen-wrap">
+              <video id="cinema-player" class="cinema-video" playsinline controls></video>
+              <div class="cinema-subtitle-overlay" id="cinema-subtitle-overlay"></div>
+              <div class="cinema-empty-state" id="cinema-empty-state">
+                <p>Chưa có cảnh video nào hoàn tất.</p>
+                <span>Hãy render ít nhất 1 cảnh ở tab Storyboard để xem chiếu thử và ghép phim MP4.</span>
+              </div>
+            </div>
+
+            <div class="cinema-controls-bar">
+              <div class="cinema-transport">
+                <button type="button" id="btn-play-all-film" class="btn btn-primary btn-sm">Chiếu liền mạch cả phim</button>
+                <button type="button" id="btn-stop-film" class="btn btn-ghost btn-sm">Dừng</button>
+                <span class="timecode-readout" id="cinema-shot-indicator">Cảnh 0 / 0</span>
+              </div>
+              <label class="checkbox-inline">
+                <input type="checkbox" id="chk-show-subtitles" checked />
+                <span>Hiện phụ đề lời thoại</span>
+              </label>
+            </div>
+
+            <!-- Timeline Filmstrip -->
+            <div class="timeline-strip" id="cinema-timeline-strip"></div>
+          </div>
+
+          <div class="export-sidebar panel">
+            <h2 class="panel-title">Xuất Phim &amp; Lưu trữ Vĩnh viễn</h2>
+            <p class="panel-desc">KIXA chỉ giữ file trên máy chủ 7 ngày. Hãy xuất phim hoàn chỉnh hoặc tải gói cảnh gốc về điện thoại / máy tính của bạn.</p>
+
+            <div class="export-options">
+              <div class="export-box">
+                <h3>1. Ghép thành 1 File Phim Ngắn duy nhất</h3>
+                <p>Tự động nối mượt tất cả các cảnh đã render kèm âm thanh (và tuỳ chọn đốt phụ đề lời thoại lên phim) ngay trên trình duyệt.</p>
+                <div class="field-group">
+                  <label for="export-resolution">Chất lượng ghép phim</label>
+                  <select id="export-resolution" class="input-select input-sm">
+                    <option value="720">HD 720p (Nhanh, nhẹ cho điện thoại)</option>
+                    <option value="1080" selected>Full HD 1080p (Sắc nét tiêu chuẩn)</option>
+                  </select>
+                </div>
+                <label class="checkbox-inline">
+                  <input type="checkbox" id="chk-burn-subtitles" checked />
+                  <span>Đốt phụ đề lời thoại vào video</span>
+                </label>
+                <button type="button" id="btn-merge-movie" class="btn btn-primary full-width">
+                  Ghép &amp; Tải File Phim Hoàn Chỉnh
+                </button>
+                <div class="export-progress-wrap hidden" id="merge-progress-wrap">
+                  <div class="progress-track"><div class="progress-fill" id="merge-progress-bar"></div></div>
+                  <span class="progress-caption" id="merge-progress-text">Đang chuẩn bị ghép phim...</span>
+                </div>
+              </div>
+
+              <div class="export-box">
+                <h3>2. Tải Gói Hậu Kỳ gốc (.ZIP + Phụ đề .SRT)</h3>
+                <p>Giữ nguyên 100% chất lượng gốc (1080p / 2K / 4K) của từng cảnh đánh số thứ tự kèm file phụ đề <code>.srt</code> khớp từng giây để dựng thêm trên CapCut / Premiere.</p>
+                <div class="btn-stack">
+                  <button type="button" id="btn-download-zip" class="btn btn-secondary full-width">
+                    Tải Gói Cảnh Gốc + Phụ đề (.ZIP)
+                  </button>
+                  <button type="button" id="btn-download-srt" class="btn btn-ghost btn-sm full-width">
+                    Chỉ tải file Phụ đề (.SRT)
+                  </button>
+                </div>
+              </div>
+
+              <div class="export-box">
+                <h3>3. Chuyển dự án giữa Điện thoại &amp; Máy tính</h3>
+                <div class="btn-stack">
+                  <button type="button" id="btn-export-project-json" class="btn btn-ghost btn-sm full-width">
+                    Xuất / Chia sẻ file Dự án (.kixafilm.json)
+                  </button>
+                  <label class="btn btn-ghost btn-sm full-width file-label-btn">
+                    Nhập file Dự án (.kixafilm.json)
+                    <input type="file" id="input-import-project" accept=".json,application/json" hidden />
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Mobile Sticky Bottom Tab Bar -->
+    <nav class="mobile-bottom-nav" aria-label="Điều hướng di động">
+      <button type="button" class="mob-tab active" data-tab="script" id="mob-tab-script">
+        <span class="mob-step">01</span>
+        <span>Kịch bản</span>
+      </button>
+      <button type="button" class="mob-tab" data-tab="bible" id="mob-tab-bible">
+        <span class="mob-step">02</span>
+        <span>Nhân vật</span>
+      </button>
+      <button type="button" class="mob-tab" data-tab="storyboard" id="mob-tab-storyboard">
+        <span class="mob-step">03</span>
+        <span>Storyboard</span>
+      </button>
+      <button type="button" class="mob-tab" data-tab="cinema" id="mob-tab-cinema">
+        <span class="mob-step">04</span>
+        <span>Xuất phim</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- MODAL 1: KIXA API KEY, WALLET & CLOUD SYNC -->
+  <div class="modal-backdrop hidden" id="modal-wallet" role="dialog" aria-modal="true" aria-labelledby="modal-wallet-title">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="modal-wallet-title">Kết nối Ví KIXA &amp; Đồng bộ Đa thiết bị</h2>
+        <button type="button" class="btn-close" data-close-modal="modal-wallet" aria-label="Đóng">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="field-group">
+          <label for="input-kixa-key">KIXA API Key (bắt đầu bằng <code>kx_live_...</code>)</label>
+          <div class="input-row">
+            <input type="password" id="input-kixa-key" class="input-text mono" placeholder="kx_live_xxxxxxxxxxxxxxxx" autocomplete="off" />
+            <button type="button" id="btn-toggle-key-vis" class="btn btn-ghost btn-sm">Hiện</button>
+          </div>
+          <p class="field-hint">
+            Lấy mã tại <a href="https://kixa.media/keys" target="_blank" rel="noopener">kixa.media/keys</a> · Nạp ví QR tại <a href="https://kixa.media/wallet" target="_blank" rel="noopener">kixa.media/wallet</a>. Key được lưu riêng trên trình duyệt của bạn và truyền qua HTTPS tới Worker.
+          </p>
+        </div>
+
+        <div class="action-row">
+          <button type="button" id="btn-save-verify-key" class="btn btn-primary">Lưu &amp; Kiểm tra Số dư</button>
+          <button type="button" id="btn-clear-key" class="btn btn-ghost btn-sm">Xoá Key</button>
+        </div>
+
+        <div class="wallet-card" id="wallet-detail-card">
+          <div class="wallet-metric">
+            <span class="metric-label">Số dư khả dụng</span>
+            <strong class="metric-val" id="modal-balance-val">--- đ</strong>
+          </div>
+          <div class="wallet-metric">
+            <span class="metric-label">Đơn chạy song song tối đa</span>
+            <strong class="metric-val" id="modal-concurrency-val">10</strong>
+          </div>
+          <div class="wallet-metric">
+            <span class="metric-label">Tổng đã dùng</span>
+            <strong class="metric-val" id="modal-totalused-val">--- đ</strong>
+          </div>
+        </div>
+
+        <div class="sync-section">
+          <h3>Đồng bộ giữa Máy tính &amp; Điện thoại</h3>
+          <p class="field-hint" id="cloud-sync-status-desc">
+            Dùng chung 1 KIXA API Key trên máy tính và điện thoại để đồng bộ kịch bản, nhân vật và lịch sử đơn đã tạo trên KIXA.
+          </p>
+          <div class="action-row">
+            <button type="button" id="btn-cloud-push" class="btn btn-secondary btn-sm">Đẩy dự án lên Cloud</button>
+            <button type="button" id="btn-cloud-pull" class="btn btn-secondary btn-sm">Tải dự án từ Cloud về</button>
+            <button type="button" id="btn-import-kixa-orders" class="btn btn-ghost btn-sm">Lấy lịch sử đơn từ KIXA</button>
+          </div>
+          <div id="kixa-orders-drawer" class="orders-drawer hidden"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: 391 KIXA SERVERS EXPLORER & PICKER -->
+  <div class="modal-backdrop hidden" id="modal-catalog" role="dialog" aria-modal="true" aria-labelledby="modal-catalog-title">
+    <div class="modal-sheet modal-wide">
+      <div class="modal-header">
+        <h2 id="modal-catalog-title">Danh mục Máy chủ KIXA trực tuyến</h2>
+        <button type="button" class="btn-close" data-close-modal="modal-catalog" aria-label="Đóng">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="catalog-filters">
+          <input type="search" id="catalog-search" class="input-text" placeholder="Tìm theo tên model, SV, khớp môi, start & end, 4K..." />
+          <select id="catalog-family-filter" class="input-select">
+            <option value="">Tất cả dòng model</option>
+          </select>
+          <label class="checkbox-inline">
+            <input type="checkbox" id="catalog-audio-only" />
+            <span>Có tiếng</span>
+          </label>
+          <label class="checkbox-inline">
+            <input type="checkbox" id="catalog-ref-only" />
+            <span>Nhận ảnh mẫu</span>
+          </label>
+        </div>
+        <div class="catalog-list" id="catalog-results-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: MICROPHONE VOICE RECORDER FOR LIP-SYNC / DIALOGUE -->
+  <div class="modal-backdrop hidden" id="modal-recorder" role="dialog" aria-modal="true" aria-labelledby="modal-recorder-title">
+    <div class="modal-sheet modal-compact">
+      <div class="modal-header">
+        <h2 id="modal-recorder-title">Thu âm Lời thoại cho Cảnh quay</h2>
+        <button type="button" class="btn-close" data-close-modal="modal-recorder" aria-label="Đóng">&times;</button>
+      </div>
+      <div class="modal-body recorder-body">
+        <p class="recorder-dialogue-preview" id="recorder-dialogue-text"></p>
+        <div class="recorder-timer" id="recorder-timer">00:00</div>
+        <audio id="recorder-preview-audio" controls class="hidden full-width"></audio>
+        <div class="action-row centered">
+          <button type="button" id="btn-rec-toggle" class="btn btn-primary">Bắt đầu thu âm</button>
+          <button type="button" id="btn-rec-upload" class="btn btn-secondary hidden">Dùng bản thu này cho cảnh</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div class="toast-stack" id="toast-stack" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

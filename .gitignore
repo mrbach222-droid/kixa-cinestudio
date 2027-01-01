@@ -1,0 +1,9 @@
+# Ignore home directory dotfiles and runtime caches
+.*
+!.gitignore
+
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+.env*
