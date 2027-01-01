@@ -1,6 +1,7 @@
 /**
  * Smart KIXA Model Schema Analyzer, @-Mention Translator & Payload Builder
- * Dynamically adapts short-film shots to all 391+ heterogeneous KIXA servers (SVs).
+ * Dynamically adapts short-film shots to all 390+ heterogeneous KIXA servers (SVs),
+ * with first-class priority for ultra-budget Muse 70đ (muse-video-2-sv1 & sibling Muse SVs).
  */
 
 export const WORKFLOW_MODES = [
@@ -34,10 +35,13 @@ export function analyzeModelCapabilities(model) {
     model?.id?.includes("muse-image") ||
     model?.family_name?.toLowerCase().includes("ảnh");
 
-  const hasImageUrls = paramMap.has("image_urls") && Boolean(paramMap.get("image_urls")?.multiple);
+  const hasImageUrls =
+    (paramMap.has("image_urls") && Boolean(paramMap.get("image_urls")?.multiple)) ||
+    (paramMap.has("reference_image_urls") && Boolean(paramMap.get("reference_image_urls")?.multiple));
   const hasSingleImage = paramMap.has("image_url") || paramMap.has("p_image_url");
   const hasEndImage =
     paramMap.has("end_image_url") ||
+    paramMap.has("last_frame_url") ||
     (hasImageUrls && (fullDesc.includes("khung cuối") || titleText.includes("frames") || titleText.includes("start & end")));
 
   const isLipSync =
@@ -63,7 +67,13 @@ export function analyzeModelCapabilities(model) {
 
   return {
     isImage,
-    supportsMultiRef: hasImageUrls && !isLipSync && (!hasEndImage || modeValues.has("ref") || (paramMap.get("image_urls")?.max_files || 10) > 2),
+    supportsMultiRef:
+      hasImageUrls &&
+      !isLipSync &&
+      (!hasEndImage ||
+        modeValues.has("ref") ||
+        paramMap.has("last_frame_url") ||
+        (paramMap.get("image_urls")?.max_files || paramMap.get("reference_image_urls")?.max_files || 10) > 2),
     supportsI2V: hasSingleImage || hasImageUrls || modeValues.has("i2v"),
     supportsStartEnd: hasEndImage,
     isLipSync,
@@ -73,9 +83,35 @@ export function analyzeModelCapabilities(model) {
   };
 }
 
-export function pickRecommendedModelId(workflowMode, preset, models) {
+/**
+ * Estimates shot cost locally from the model's pricing table when live `/estimate` hasn't been called yet.
+ * Handles Muse Video 2 SV1's per-second pricing accurately (e.g. 3s = 70đ, 5s = 120đ, 8s = 190đ, 10s = 230đ).
+ */
+export function estimateLocalShotCost(shot, model) {
+  if (!model) return 0;
+  if (shot?.estimatedCost) return shot.estimatedCost;
+
+  const dur = Number(shot?.duration) || 5;
+  const items = model?.pricing?.items || [];
+
+  if (model.id === "muse-video-2-sv1" && (!shot?.quality || shot.quality === "720p")) {
+    // Exact Muse SV1 base curve: 3s=70, 5s=120, 8s=190, 10s=230, 12s=270, 15s=340 (~23.33đ/s)
+    const exactItem = items.find((it) => it.label === `${dur}s`);
+    if (exactItem?.price) return exactItem.price;
+    return Math.max(70, Math.round((dur * 70) / 3 / 10) * 10);
+  }
+
+  if (items.length > 0) {
+    const matched = items.find((it) => String(it.label).includes(`${dur}s`));
+    if (matched?.price) return matched.price;
+  }
+
+  return model.price_from || 0;
+}
+
+export function pickRecommendedModelId(workflowMode, preset = "muse_70d", models = []) {
   const videoModels = (models || []).filter((m) => !analyzeModelCapabilities(m).isImage);
-  if (!videoModels.length) return "seedance-2-6-sv1";
+  if (!videoModels.length) return "muse-video-2-sv1";
 
   const byId = new Map(videoModels.map((m) => [m.id, m]));
   const pickFirstAvailable = (candidates, predicate) => {
@@ -92,23 +128,37 @@ export function pickRecommendedModelId(workflowMode, preset, models) {
     return pickFirstAvailable(["minimax-h3-sv1"], (m) => analyzeModelCapabilities(m).isLipSync);
   }
 
-  if (workflowMode === "start_end") {
+  // Muse 70đ Ultra-Budget Priority Mode (prioritizes Muse family even for Start-End via muse-video-2-sv4!)
+  if (preset === "muse_70d" || preset === "budget") {
+    if (workflowMode === "start_end") {
+      return pickFirstAvailable(
+        ["muse-video-2-sv4", "muse-video-2-sv9", "muse-video-2-sv10", "kling-4-0-sv2"],
+        (m) => analyzeModelCapabilities(m).supportsStartEnd
+      );
+    }
     return pickFirstAvailable(
-      ["kling-4-0-sv2", "minimax-h3-max-turbo-sv4", "kling-3-0-sv2"],
-      (m) => analyzeModelCapabilities(m).supportsStartEnd
+      [
+        "muse-video-2-sv1",
+        "muse-video-2-sv2",
+        "muse-video-15s-site-sv2",
+        "muse-video-2-sv3",
+        "muse-video-2-sv4",
+        "muse-video-2-sv40",
+      ],
+      (m) => m.family === "muse" || analyzeModelCapabilities(m).supportsMultiRef
     );
   }
 
-  if (preset === "budget") {
+  if (workflowMode === "start_end") {
     return pickFirstAvailable(
-      ["muse-video-2-sv1", "seedance-2-0-mini-sv1", "seedance-2-6-sv1"],
-      (m) => analyzeModelCapabilities(m).supportsMultiRef || analyzeModelCapabilities(m).supportsI2V
+      ["kling-4-0-sv2", "minimax-h3-max-turbo-sv4", "muse-video-2-sv4", "kling-3-0-sv2"],
+      (m) => analyzeModelCapabilities(m).supportsStartEnd
     );
   }
 
   if (preset === "cinema_audio") {
     return pickFirstAvailable(
-      ["seedance-2-6-sv9", "seedance-2-6-sv12", "muse-video-2-sv1", "minimax-h3-max-turbo-sv4"],
+      ["muse-video-2-sv1", "seedance-2-6-sv9", "seedance-2-6-sv12", "minimax-h3-max-turbo-sv4"],
       (m) => {
         const cap = analyzeModelCapabilities(m);
         return cap.hasNativeAudio && (cap.supportsMultiRef || cap.supportsI2V);
@@ -123,9 +173,9 @@ export function pickRecommendedModelId(workflowMode, preset, models) {
     );
   }
 
-  // Default: balanced
+  // Balanced
   return pickFirstAvailable(
-    ["seedance-2-6-sv1", "seedance-2-6-sv2", "muse-video-2-sv1"],
+    ["seedance-2-6-sv1", "muse-video-2-sv1", "seedance-2-6-sv2"],
     (m) => analyzeModelCapabilities(m).supportsMultiRef || analyzeModelCapabilities(m).supportsI2V
   );
 }
@@ -161,12 +211,10 @@ export function normalizeMentionsForModel(rawPrompt, mentionItems, model) {
   const style = detectMentionStyle(model);
   let text = String(rawPrompt || "").trim();
 
-  // Translate existing @Ảnh N / @ImageN / @imageN tokens to target server syntax
   text = text.replace(/@(?:Ảnh\s*|Image|image)(\d+)/g, (_, idx) => `${style.imagePrefix}${idx}`);
   text = text.replace(/@(?:Video\s*|video)(\d+)/g, (_, idx) => `${style.videoPrefix}${idx}`);
   text = text.replace(/@(?:Âm thanh\s*|Audio|audio)(\d+)/g, (_, idx) => `${style.audioPrefix}${idx}`);
 
-  // If image references are attached, ensure the model knows who each @ImageN represents
   if (mentionItems.length > 0) {
     const missingBindings = [];
     mentionItems.forEach((item, i) => {
@@ -188,7 +236,6 @@ function chooseClosestOption(options, desiredValue) {
   const desiredStr = String(desiredValue);
   if (values.includes(desiredStr)) return desiredStr;
 
-  // Numeric closest match (for duration like "4", "5", "10")
   const desiredNum = Number(desiredValue);
   if (!Number.isNaN(desiredNum)) {
     const numericOpts = values
@@ -214,9 +261,6 @@ function isParamActive(param, currentBody) {
   return true;
 }
 
-/**
- * Collects all reference images & labels attached to a shot from Character Bible, Location Bible, and custom frames.
- */
 export function collectShotReferenceAssets(shot, project) {
   const refs = [];
   const chars = project?.characters || [];
@@ -247,9 +291,6 @@ export function collectShotReferenceAssets(shot, project) {
   return refs;
 }
 
-/**
- * Builds a strict KIXA-compliant flat payload `{ model, ...params }` for `/v1/generations/estimate` and `/v1/generations`.
- */
 export function buildKixaPayload({ shot, project, model, resolveHttpsUrl }) {
   if (!model) {
     throw new Error("Chưa chọn máy chủ KIXA cho cảnh này.");
@@ -268,7 +309,6 @@ export function buildKixaPayload({ shot, project, model, resolveHttpsUrl }) {
 
   const body = { model: model.id };
 
-  // 1. Set `mode` first if present (e.g., muse-video-2-sv1) so `only_if` rules evaluate accurately
   if (paramMap.has("mode")) {
     const modeOpts = (paramMap.get("mode").options || []).map((o) => o.value);
     let desiredMode = "t2v";
@@ -286,7 +326,6 @@ export function buildKixaPayload({ shot, project, model, resolveHttpsUrl }) {
     body.mode = desiredMode;
   }
 
-  // Build prompt enriched with style, camera, dialogue & @-mentions
   const mentionRefs =
     cap.supportsMultiRef && (!body.mode || body.mode === "ref")
       ? rawRefs.filter((r) => Boolean(mapUrl(r.url)))
@@ -301,14 +340,13 @@ export function buildKixaPayload({ shot, project, model, resolveHttpsUrl }) {
 
   const combinedPrompt = normalizeMentionsForModel(parts.join(" "), mentionRefs, model);
 
-  // 2. Populate active parameters strictly according to schema
   for (const p of params) {
     if (p.name === "mode") continue;
     if (!isParamActive(p, body)) continue;
 
     if (p.name === "prompt") {
       const maxLen = p.max || 10000;
-      body.prompt = combinedPrompt.slice(0, maxLen) || "Cảnh phim điện ảnh";
+      body.prompt = combinedPrompt.slice(0, maxLen) || "Cảnh phim điện ảnh cảm xúc";
       continue;
     }
 
@@ -318,9 +356,9 @@ export function buildKixaPayload({ shot, project, model, resolveHttpsUrl }) {
     }
 
     if (p.name === "duration" || p.name === "p_duration") {
-      const desiredDur = Number(shot.duration) || 5;
+      const desiredDur = Number(shot.duration) || 3;
       if (p.type === "integer" || p.type === "number") {
-        const min = p.min ?? 4;
+        const min = p.min ?? 3;
         const max = p.max ?? 30;
         body[p.name] = Math.min(max, Math.max(min, Math.round(desiredDur)));
       } else {
@@ -330,7 +368,6 @@ export function buildKixaPayload({ shot, project, model, resolveHttpsUrl }) {
     }
 
     if (p.name === "option") {
-      // Combined duration|resolution option like "3|1080p" or "4|1080p" on Kling 4.0 SV2
       const desiredRes = shot.quality || "1080p";
       const desiredDur = Number(shot.duration) || 4;
       const opts = (p.options || []).map((o) => String(o.value));
@@ -376,9 +413,13 @@ export function buildKixaPayload({ shot, project, model, resolveHttpsUrl }) {
       continue;
     }
 
-    // File URL fields
+    if (p.name === "ref_type") {
+      body.ref_type = chooseClosestOption(p.options, p.default || "image");
+      continue;
+    }
+
     if (p.type === "file_url") {
-      if (p.name === "image_urls") {
+      if (p.name === "image_urls" || p.name === "reference_image_urls") {
         const maxFiles = p.max_files || 10;
         let list = allImageUrls.slice(0, maxFiles);
         if (cap.isLipSync && list.length > 1) {
@@ -387,7 +428,7 @@ export function buildKixaPayload({ shot, project, model, resolveHttpsUrl }) {
           list = [startUrl, endUrl];
         }
         if (list.length > 0) {
-          body.image_urls = p.multiple === false ? list[0] : list;
+          body[p.name] = p.multiple === false ? list[0] : list;
         }
         continue;
       }
@@ -397,8 +438,10 @@ export function buildKixaPayload({ shot, project, model, resolveHttpsUrl }) {
         continue;
       }
 
-      if (p.name === "end_image_url") {
-        if (endUrl) body.end_image_url = endUrl;
+      if (p.name === "end_image_url" || p.name === "last_frame_url") {
+        if (shot.workflowMode === "start_end" && endUrl) {
+          body[p.name] = endUrl;
+        }
         continue;
       }
 
@@ -414,7 +457,6 @@ export function buildKixaPayload({ shot, project, model, resolveHttpsUrl }) {
       }
     }
 
-    // Fill required fallback defaults for any remaining schema fields
     if (p.required && body[p.name] === undefined && p.default !== undefined && p.default !== null) {
       body[p.name] = p.default;
     }

@@ -75,12 +75,64 @@
     <main class="studio-main">
       <!-- TAB 1: SCRIPT & AI DIRECTOR -->
       <section class="tab-pane active" id="pane-script" aria-labelledby="nav-tab-script">
+        <!-- NEW: 1-CLICK EMOTIONAL TEAR-JERKER 1-2 MIN COMPOSER (MUSE 70Đ) -->
+        <div class="panel auto-composer-panel">
+          <div class="panel-header" style="margin-bottom:14px">
+            <div>
+              <div class="composer-kicker">CHẾ ĐỘ ĐẠO DIỄN TỰ ĐỘNG · TỐI ƯU MUSE 70Đ</div>
+              <h2 class="panel-title">Tự Động Sáng Tác Phim Ngắn Cảm Động Lấy Nước Mắt (1–2 Phút)</h2>
+              <p class="panel-desc">Không cần nghĩ kịch bản: AI tự xây dựng câu chuyện 5 hồi đánh thức lòng trắc ẩn với cú twist nghẹn ngào phút cuối, khoá mặt nhân vật và tự gắn máy chủ <strong>Muse Video 2 · SV1 (từ 70 đ/cảnh · có sẵn âm thanh)</strong>.</p>
+            </div>
+          </div>
+
+          <div class="auto-composer-grid">
+            <div class="field-group">
+              <label for="auto-emotion-theme">Chủ đề chạm lòng trắc ẩn</label>
+              <select id="auto-emotion-theme" class="input-select">
+                <option value="random_touching">Ngẫu nhiên cao trào (AI tự nghĩ cốt truyện lấy nước mắt nhất)</option>
+                <option value="parents_sacrifice">Tình Cha Mẹ nghèo thầm lặng hy sinh</option>
+                <option value="loyal_pet">Chú chó / Mèo trung thành đợi chủ dưới mưa</option>
+                <option value="childhood_poverty">Đứa trẻ nghèo hiểu chuyện làm người lớn nghẹn ngào</option>
+                <option value="stranger_kindness">Lòng tốt người dưng giữa đêm mưa &amp; cái kết bất ngờ</option>
+                <option value="elderly_loneliness">Ông bà tuổi xế chiều neo đơn &amp; ký ức gia đình</option>
+                <option value="redemption_twist">Người bị hiểu lầm / xua đuổi &amp; cú Twist sự thật</option>
+                <option value="silent_hero">Người lao động thầm lặng (lao công, bảo vệ, nhặt ve chai)</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="auto-pacing-plan">Thời lượng phim &amp; Ngân sách Muse SV1</label>
+              <select id="auto-pacing-plan" class="input-select">
+                <option value="90s_cinema" selected>~1 Phút 35s · Điện ảnh sâu lắng (12 cảnh × 8s · ~2.280 đ cả phim)</option>
+                <option value="60s_70d">1 Phút · Đúng gói 70 đ/cảnh (20 cảnh × 3s · ~1.400 đ cả phim)</option>
+                <option value="75s_120d">1 Phút 15s · Nhịp vừa phải (15 cảnh × 5s · ~1.800 đ cả phim)</option>
+                <option value="120s_epic">2 Phút · Kể chuyện trọn vẹn (15 cảnh × 8s · ~2.850 đ cả phim)</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="auto-custom-hint">Chi tiết muốn thêm vào (bỏ trống để AI tự nghĩ 100%)</label>
+              <input type="text" id="auto-custom-hint" class="input-text" placeholder="VD: Bối cảnh xóm trọ Sài Gòn ngày cận Tết, có chiếc xe đạp cũ..." />
+            </div>
+          </div>
+
+          <div class="composer-footer-row">
+            <label class="checkbox-inline">
+              <input type="checkbox" id="chk-auto-draw-bible" checked />
+              <span>Tự động vẽ luôn ảnh gốc Nhân vật &amp; Bối cảnh (160 đ/ảnh) để khoá mặt ngay sau khi lên kịch bản</span>
+            </label>
+            <button type="button" id="btn-auto-emotional-film" class="btn btn-primary">
+              Tự Động Sáng Tác Phim 1–2 Phút (Muse 70đ)
+            </button>
+          </div>
+        </div>
+
         <div class="two-col-layout">
           <div class="panel">
             <div class="panel-header">
               <div>
-                <h2 class="panel-title">Thiết lập Bộ phim &amp; Cốt truyện</h2>
-                <p class="panel-desc">Định hình tỷ lệ khung hình, phong cách hình ảnh chủ đạo và để AI trên KIXA tự chia cảnh chi tiết.</p>
+                <h2 class="panel-title">Thiết lập Bộ phim &amp; Tuỳ chỉnh Kịch bản</h2>
+                <p class="panel-desc">Bạn cũng có thể tự nhập ý tưởng riêng hoặc chỉnh sửa kịch bản AI vừa sáng tác tại đây.</p>
               </div>
               <button type="button" id="btn-delete-project" class="btn btn-danger-ghost btn-sm">Xoá phim này</button>
             </div>
@@ -88,14 +140,14 @@
             <div class="form-grid">
               <div class="field-group full-width">
                 <label for="film-title">Tên phim ngắn</label>
-                <input type="text" id="film-title" class="input-text" placeholder="VD: Chuyến Tàu Đêm Cuối Năm" />
+                <input type="text" id="film-title" class="input-text" placeholder="VD: Hộp Cơm Nguội Cuối Ca Đêm" />
               </div>
 
               <div class="field-group">
                 <label for="film-aspect">Tỷ lệ khung hình gốc</label>
                 <select id="film-aspect" class="input-select">
-                  <option value="16:9">16:9 — Ngang điện ảnh / YouTube</option>
                   <option value="9:16">9:16 — Dọc Reels / TikTok / Shorts</option>
+                  <option value="16:9">16:9 — Ngang điện ảnh / YouTube</option>
                   <option value="21:9">21:9 — Màn ảnh rộng Anamorphic</option>
                   <option value="1:1">1:1 — Khung vuông</option>
                 </select>
@@ -105,50 +157,50 @@
                 <label for="film-style">Phong cách hình ảnh (Visual Anchor)</label>
                 <select id="film-style" class="input-select">
                   <option value="Điện ảnh 35mm chân thực, ánh sáng chiều sâu Kodak Vision3 500T, hạt phim tự nhiên">Điện ảnh 35mm chân thực (Kodak Vision3)</option>
+                  <option value="Hoạt hình 3D Pixar / Disney giàu cảm xúc, ánh sáng ấm áp, đôi mắt biểu cảm long lanh">Hoạt hình 3D Cảm xúc (Pixar Style)</option>
                   <option value="Hoạt hình Anime điện ảnh phong cách Makoto Shinkai, ánh sáng bầu trời giàu cảm xúc, chi tiết tinh tế">Anime điện ảnh Nhật Bản</option>
-                  <option value="Hoạt hình 3D Pixar / Disney chất lượng cao, ánh sáng ấm áp, biểu cảm sống động">Hoạt hình 3D Cinema</option>
-                  <option value="Cyberpunk Neo-Noir châu Á, ánh đèn neon phản chiếu mặt đường ướt, ống kính anamorphic">Neo-Noir / Cyberpunk Đô thị</option>
-                  <option value="Cổ trang điện ảnh Á Đông, ánh sáng tự nhiên sương mờ, trang phục tinh xảo">Cổ trang / Sử thi Á Đông</option>
-                  <option value="Phim tài liệu hoài cổ thập niên 1990, màu phim ấm VHS/16mm chân thực">Hoài cổ Việt Nam thập niên 90</option>
+                  <option value="Phim tài liệu đời thường Việt Nam hoài cổ, màu phim ấm tự nhiên chân thực">Đời thường Việt Nam chân thực</option>
+                  <option value="Cyberpunk Neo-Noir châu Á, ánh đèn neon phản chiếu mặt đường ướt, ống kính anamorphic">Neo-Noir / Đô thị đêm mưa</option>
+                  <option value="Cổ trang điện ảnh Á Đông, ánh sáng tự nhiên sương mờ, trang phục tinh xảo">Cổ trang / Dân gian Á Đông</option>
                 </select>
               </div>
 
               <div class="field-group full-width">
                 <label for="film-logline">Ý tưởng / Kịch bản gốc</label>
-                <textarea id="film-logline" class="input-textarea" rows="6" placeholder="Nhập cốt truyện hoặc kịch bản sơ bộ của bạn. Ví dụ: Lúc 2 giờ sáng trên cầu Thủ Thiêm sau cơn mưa, Nam (nhiếp ảnh gia trẻ mặc áo khoác xanh rêu) tình cờ chụp được bóng dáng một cô gái đứng dưới ánh đèn vàng..."></textarea>
+                <textarea id="film-logline" class="input-textarea" rows="5" placeholder="Nhập cốt truyện riêng của bạn (hoặc bấm nút Tự Động Sáng Tác ở khung phía trên để AI tự nghĩ từ A–Z)..."></textarea>
               </div>
 
               <div class="field-group">
-                <label for="ai-shot-count">Số cảnh (Shots) muốn chia</label>
-                <input type="number" id="ai-shot-count" class="input-text" min="2" max="20" value="5" />
+                <label for="ai-shot-count">Số cảnh (khi chia từ kịch bản riêng)</label>
+                <input type="number" id="ai-shot-count" class="input-text" min="2" max="24" value="12" />
               </div>
 
               <div class="field-group">
-                <label for="ai-default-dur">Thời lượng mặc định / cảnh</label>
+                <label for="ai-default-dur">Thời lượng mỗi cảnh</label>
                 <select id="ai-default-dur" class="input-select">
-                  <option value="4">4 giây / cảnh</option>
-                  <option value="5" selected>5 giây / cảnh</option>
-                  <option value="8">8 giây / cảnh</option>
-                  <option value="10">10 giây / cảnh</option>
-                  <option value="15">15 giây / cảnh</option>
+                  <option value="3">3 giây / cảnh (Muse 70 đ)</option>
+                  <option value="5">5 giây / cảnh (Muse 120 đ)</option>
+                  <option value="8" selected>8 giây / cảnh (Muse 190 đ · ~1.5 phút/12 cảnh)</option>
+                  <option value="10">10 giây / cảnh (Muse 230 đ)</option>
+                  <option value="15">15 giây / cảnh (Muse 340 đ)</option>
                 </select>
               </div>
 
               <div class="field-group full-width">
-                <label for="ai-llm-model">Model AI Biên kịch (dùng chung ví KIXA ~1–3 đ / kịch bản)</label>
+                <label for="ai-llm-model">Model AI Biên kịch (chỉ ~2–5 đ / kịch bản dài 2 phút)</label>
                 <select id="ai-llm-model" class="input-select">
-                  <option value="z-ai/glm-5.3-flash">GLM-5.3-Flash (Nhanh &amp; siêu tiết kiệm · 575 đ/1M token)</option>
-                  <option value="deepseek/deepseek-v4.1-flash-1214">DeepSeek-V4.1-Flash-1214 (Biên kịch sâu sắc · 1.000 đ/1M token)</option>
+                  <option value="deepseek/deepseek-v4.1-flash-1214" selected>DeepSeek-V4.1-Flash-1214 (Biên kịch sâu sắc, giàu cảm xúc nhất · 1.000 đ/1M token)</option>
+                  <option value="z-ai/glm-5.3-flash">GLM-5.3-Flash (Tốc độ nhanh &amp; tiết kiệm · 575 đ/1M token)</option>
                   <option value="deepseek/deepseek-v4.1-flash-1017">DeepSeek-V4.1-Flash-1017 (Ổn định · 1.000 đ/1M token)</option>
                 </select>
               </div>
             </div>
 
             <div class="action-row">
-              <button type="button" id="btn-run-ai-breakdown" class="btn btn-primary">
-                AI Viết Kịch Bản &amp; Chia Cảnh Tự Động
+              <button type="button" id="btn-run-ai-breakdown" class="btn btn-secondary">
+                Chia Cảnh Từ Ý Tưởng Tự Nhập
               </button>
-              <button type="button" id="btn-goto-bible" class="btn btn-secondary">
+              <button type="button" id="btn-goto-bible" class="btn btn-ghost">
                 Sang bước Nhân vật &amp; Bối cảnh &rarr;
               </button>
             </div>
@@ -158,12 +210,14 @@
           <div class="panel">
             <div class="panel-header">
               <div>
-                <h2 class="panel-title">Tổng quan Cấu trúc Phim hiện tại</h2>
-                <p class="panel-desc">Tóm tắt tiến độ từ kịch bản tới các cảnh quay trong dự án này.</p>
+                <h2 class="panel-title">Tổng quan Cấu trúc Phim &amp; Ngân sách</h2>
+                <p class="panel-desc">Tóm tắt mạch cảm xúc 5 hồi, chi phí dự kiến trên Muse 70đ và caption đăng mạng xã hội.</p>
               </div>
             </div>
 
             <div class="stats-strip" id="project-overview-stats"></div>
+
+            <div id="emotional-meta-box" class="viral-caption-box hidden"></div>
 
             <div class="script-outline-list" id="script-outline-list"></div>
           </div>
@@ -200,11 +254,11 @@
         <div class="storyboard-command-bar">
           <div class="command-info">
             <h2 class="section-heading">Bàn dựng Storyboard &amp; Hàng đợi Render</h2>
-            <p class="section-sub" id="batch-cost-summary">Chọn máy chủ tối ưu cho từng cảnh, xem trước báo giá VNĐ và render song song.</p>
+            <p class="section-sub" id="batch-cost-summary">Ưu tiên Muse Video 2 · SV1 (từ 70 đ/cảnh · có sẵn âm thanh). Xem trước báo giá VNĐ và render hàng loạt.</p>
           </div>
           <div class="command-buttons">
             <button type="button" id="btn-add-shot" class="btn btn-secondary btn-sm">+ Thêm Cảnh</button>
-            <button type="button" id="btn-estimate-all" class="btn btn-ghost btn-sm">Báo giá toàn phim</button>
+            <button type="button" id="btn-estimate-all" class="btn btn-ghost btn-sm">Báo giá chính xác toàn phim</button>
             <button type="button" id="btn-render-pending" class="btn btn-primary btn-sm">Render các cảnh chưa dựng</button>
           </div>
         </div>
@@ -212,15 +266,15 @@
         <!-- Default Server Preset Selector Bar -->
         <div class="preset-bar">
           <div class="preset-item">
-            <label for="global-preset-select">Gói máy chủ ưu tiên khi thêm cảnh:</label>
+            <label for="global-preset-select">Gói máy chủ ưu tiên:</label>
             <select id="global-preset-select" class="input-select input-sm">
+              <option value="muse_70d" selected>Ưu tiên Muse 70đ Siêu Tiết Kiệm (Muse Video 2 · SV1 · 70đ/3s, 120đ/5s, 190đ/8s · Có tiếng)</option>
               <option value="balanced">Cân bằng Chất lượng &amp; Giá (Seedance 2.6 SV1 / Kling 4.0)</option>
-              <option value="budget">Siêu tiết kiệm nháp nhanh (Muse Video 2 SV1 · từ 70 đ)</option>
-              <option value="cinema_audio">Điện ảnh có tiếng đồng bộ (Seedance 2.6 SV9/SV12 · MiniMax H3)</option>
+              <option value="cinema_audio">Điện ảnh có tiếng cao cấp (Seedance 2.6 SV9/SV12 · MiniMax H3)</option>
               <option value="pro_multiref">Đa tham chiếu cao cấp (Wan 3.0 Prime / Seedance 2.6 SV15)</option>
             </select>
           </div>
-          <button type="button" id="btn-apply-preset-all" class="btn btn-ghost btn-xs">Áp dụng cho tất cả cảnh</button>
+          <button type="button" id="btn-apply-preset-all" class="btn btn-secondary btn-xs">Chuyển tất cả cảnh sang gói này</button>
           <button type="button" id="btn-open-catalog" class="btn btn-ghost btn-xs">Tra cứu Máy chủ KIXA</button>
         </div>
 

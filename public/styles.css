@@ -1315,4 +1315,75 @@ a:hover {
     bottom: 72px;
     max-width: none;
   }
+
+  .auto-composer-grid {
+    grid-template-columns: 1fr !important;
+  }
 }
+
+/* Auto Emotional Film Composer & 5-Act Beat Badges */
+.auto-composer-panel {
+  margin-bottom: 20px;
+  background: linear-gradient(180deg, hsl(220, 14%, 13%) 0%, var(--bg-surface) 100%);
+  border-color: var(--border-strong);
+}
+
+.composer-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--accent-gold);
+  margin-bottom: 4px;
+}
+
+.auto-composer-grid {
+  display: grid;
+  grid-template-columns: 1.1fr 1.1fr 1fr;
+  gap: 14px;
+}
+
+.composer-footer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.beat-badge {
+  font-size: 0.73rem;
+  font-weight: 500;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.viral-caption-box {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.viral-caption-box .moral-line {
+  font-size: 0.83rem;
+  color: var(--text-primary);
+}
+
+.viral-caption-box .hook-line {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+}
+

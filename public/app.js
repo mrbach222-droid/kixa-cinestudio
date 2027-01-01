@@ -1,6 +1,7 @@
 import {
   WORKFLOW_MODES,
   analyzeModelCapabilities,
+  estimateLocalShotCost,
   pickRecommendedModelId,
   findFallbackModel,
   collectShotReferenceAssets,
@@ -65,6 +66,8 @@ function createShowcaseProject() {
     visualStyle: "Điện ảnh 35mm chân thực, ánh sáng chiều sâu Kodak Vision3 500T, hạt phim tự nhiên",
     logline:
       "Lúc 2 giờ sáng trên cầu Thủ Thiêm sau cơn mưa rào, Minh — một nhiếp ảnh gia trẻ cầm chiếc máy ảnh cơ SLR bạc — phát hiện trong ống ngắm của mình hiện lên khung cảnh Sài Gòn ký ức từ 10 năm trước.",
+    emotionalHook: "Có những khoảnh khắc chỉ hiện lên khi thành phố đã ngủ say... #PhimNganAI #DemMuaSaiGon #CamDong #BachStudio #ChuaLanh",
+    moralMessage: "Ký ức về người thương yêu chưa bao giờ mất đi, nó chỉ chờ ta dừng lại để lắng nghe.",
     characters: [
       {
         id: uid("char"),
@@ -94,9 +97,10 @@ function createShowcaseProject() {
     shots: [
       {
         id: uid("shot"),
+        emotionalBeat: "Hồi 1 · Mở đầu giữ chân",
         title: "Cảnh toàn cầu Thủ Thiêm sau mưa",
         workflowMode: "i2v",
-        modelId: "seedance-2-6-sv1",
+        modelId: "muse-video-2-sv1",
         camera: "Đại cảnh toàn (Wide Establishing Shot) — Flycam đẩy chậm về phía nhịp cầu chính, tiêu cự 24mm anamorphic",
         duration: 5,
         quality: "720p",
@@ -120,9 +124,10 @@ function createShowcaseProject() {
       },
       {
         id: uid("shot"),
+        emotionalBeat: "Hồi 3 · Chi tiết chạm tim",
         title: "Minh nâng máy ảnh ngắm về phía sông",
         workflowMode: "multi_ref",
-        modelId: "seedance-2-6-sv1",
+        modelId: "muse-video-2-sv1",
         camera: "Trung cảnh (Medium Shot) — Máy quay dolly vòng nhẹ 15 độ quanh nhân vật, tiêu cự 50mm f/1.4 xóa phông bokeh đèn đường",
         duration: 5,
         quality: "720p",
@@ -146,22 +151,23 @@ function createShowcaseProject() {
       },
       {
         id: uid("shot"),
-        title: "Cận mặt Minh thì thầm (Khớp môi / Thoại)",
-        workflowMode: "lipsync",
-        modelId: "minimax-h3-sv1",
+        emotionalBeat: "Hồi 5 · Dư âm lắng đọng",
+        title: "Cận mặt Minh rưng rưng dưới đèn vàng",
+        workflowMode: "multi_ref",
+        modelId: "muse-video-2-sv1",
         camera: "Cận cảnh (Close-up) — Ống kính 85mm f/1.4, ánh sáng ven ấm áp trên gương mặt",
         duration: 5,
         quality: "720p",
         enableAudio: true,
         characterTags: ["char_1"],
-        locationTag: "",
+        locationTag: "loc_1",
         startFrameUrl: "",
         endFrameUrl: "",
         audioUrl: "",
         actionPrompt:
-          "Cận cảnh gương mặt Minh nhìn thẳng đầy xúc động dưới ánh đèn vàng đêm mưa, đôi mắt ánh lên sự ngỡ ngàng khi cất lời nói.",
+          "Cận cảnh gương mặt Minh nhìn thẳng đầy xúc động dưới ánh đèn vàng đêm mưa, khoé mắt rưng rưng ánh lên sự ngỡ ngàng khi cất lời nói.",
         dialogue: "Hóa ra khung hình năm ấy vẫn chưa từng biến mất.",
-        soundCue: "Giọng nam trầm ấm vang nhẹ giữa đêm mưa",
+        soundCue: "Tiếng piano mộc mạc nhẹ nhàng hòa cùng tiếng mưa đêm",
         estimatedCost: null,
         generationId: null,
         generationCode: null,
@@ -177,20 +183,23 @@ function createShowcaseProject() {
 function createBlankProject(index = 1) {
   return {
     id: uid("proj"),
-    title: `Phim ngắn mới #${index}`,
-    aspectRatio: "16:9",
+    title: `Phim ngắn cảm động #${index}`,
+    aspectRatio: "9:16",
     visualStyle: "Điện ảnh 35mm chân thực, ánh sáng chiều sâu Kodak Vision3 500T, hạt phim tự nhiên",
     logline: "",
+    emotionalHook: "",
+    moralMessage: "",
     characters: [],
     locations: [],
     shots: [
       {
         id: uid("shot"),
+        emotionalBeat: "Hồi 1 · Mở đầu",
         title: "Cảnh mở đầu",
         workflowMode: "multi_ref",
-        modelId: "seedance-2-6-sv1",
-        camera: "Trung cảnh — Máy quay lia chậm tự nhiên",
-        duration: 5,
+        modelId: "muse-video-2-sv1",
+        camera: "Cận cảnh đặc tả — Máy quay lia chậm giàu cảm xúc",
+        duration: 8,
         quality: "720p",
         enableAudio: true,
         characterTags: [],
@@ -491,42 +500,78 @@ function renderScriptTab() {
   document.getElementById("film-logline").value = proj.logline || "";
 
   const totalDur = (proj.shots || []).reduce((acc, s) => acc + (Number(s.duration) || 5), 0);
-  const readyCount = (proj.shots || []).filter((s) => Boolean(s.videoUrl)).length;
+  const totalVideoCost = (proj.shots || []).reduce((acc, s) => {
+    const m = state.models.find((x) => x.id === s.modelId);
+    return acc + estimateLocalShotCost(s, m);
+  }, 0);
+
+  const mins = Math.floor(totalDur / 60);
+  const secs = totalDur % 60;
+  const durFormatted = mins > 0 ? `${mins}p ${secs}s (${totalDur}s)` : `${totalDur} giây`;
 
   const statsEl = document.getElementById("project-overview-stats");
   statsEl.innerHTML = `
     <div class="stat-tile">
-      <span>Tổng thời lượng</span>
-      <strong>${totalDur} giây</strong>
+      <span>Tổng thời lượng phim</span>
+      <strong>${durFormatted}</strong>
     </div>
     <div class="stat-tile">
       <span>Nhân vật & Bối cảnh</span>
       <strong>${(proj.characters?.length || 0) + (proj.locations?.length || 0)} hồ sơ</strong>
     </div>
     <div class="stat-tile">
-      <span>Cảnh đã dựng</span>
-      <strong>${readyCount} / ${proj.shots?.length || 0}</strong>
+      <span>Dự kiến tiền Video</span>
+      <strong style="color:var(--accent-gold)">~${formatVnd(totalVideoCost)}</strong>
     </div>
   `;
 
+  const metaBox = document.getElementById("emotional-meta-box");
+  if (metaBox) {
+    if (proj.moralMessage || proj.emotionalHook) {
+      metaBox.classList.remove("hidden");
+      metaBox.innerHTML = `
+        ${proj.moralMessage ? `<div class="moral-line"><strong>Thông điệp chạm cảm xúc:</strong> ${escapeHtml(proj.moralMessage)}</div>` : ""}
+        ${proj.emotionalHook ? `<div class="hook-line">${escapeHtml(proj.emotionalHook)}</div>` : ""}
+        ${
+          proj.emotionalHook
+            ? `<div><button type="button" id="btn-copy-viral-caption" class="btn btn-secondary btn-xs">Chép Caption &amp; Hashtag đăng TikTok/Reels</button></div>`
+            : ""
+        }
+      `;
+      document.getElementById("btn-copy-viral-caption")?.addEventListener("click", () => {
+        navigator.clipboard?.writeText(proj.emotionalHook);
+        showToast("Đã chép Caption & Hashtag viral vào bộ nhớ tạm!", "success");
+      });
+    } else {
+      metaBox.classList.add("hidden");
+      metaBox.innerHTML = "";
+    }
+  }
+
   const outlineEl = document.getElementById("script-outline-list");
   if (!proj.shots?.length) {
-    outlineEl.innerHTML = `<p class="panel-desc">Chưa có cảnh nào. Hãy bấm "AI Viết Kịch Bản & Chia Cảnh Tự Động" ở bên trái.</p>`;
+    outlineEl.innerHTML = `<p class="panel-desc">Chưa có cảnh nào. Hãy bấm nút "Tự Động Sáng Tác Phim 1–2 Phút (Muse 70đ)" ở khung trên cùng!</p>`;
     return;
   }
 
   outlineEl.innerHTML = proj.shots
-    .map(
-      (s, idx) => `
+    .map((s, idx) => {
+      const m = state.models.find((x) => x.id === s.modelId);
+      const est = estimateLocalShotCost(s, m);
+      return `
       <div class="outline-item">
         <div class="outline-head">
-          <span><span class="shot-idx">#${String(idx + 1).padStart(2, "0")}</span> ${escapeHtml(s.title || "Cảnh quay")}</span>
-          <span class="mono">${s.duration || 5}s</span>
+          <span>
+            <span class="shot-idx">#${String(idx + 1).padStart(2, "0")}</span>
+            ${s.emotionalBeat ? `<span class="beat-badge" style="margin:0 5px">${escapeHtml(s.emotionalBeat)}</span>` : ""}
+            ${escapeHtml(s.title || "Cảnh quay")}
+          </span>
+          <span class="mono">${s.duration || 5}s · ~${formatVnd(est)}</span>
         </div>
         <p class="outline-body">${escapeHtml(s.actionPrompt || "Chưa có mô tả hành động.")}</p>
       </div>
-    `
-    )
+    `;
+    })
     .join("");
 }
 
@@ -536,7 +581,7 @@ function renderBibleTab() {
   const locGrid = document.getElementById("locations-grid");
 
   if (!proj.characters.length) {
-    charGrid.innerHTML = `<div class="panel-desc">Chưa có nhân vật nào. Bấm "+ Thêm Nhân vật" hoặc dùng AI Biên kịch để tự trích xuất nhân vật.</div>`;
+    charGrid.innerHTML = `<div class="panel-desc">Chưa có nhân vật nào. Bấm "+ Thêm Nhân vật" hoặc dùng AI Sáng tác Tự động để trích xuất nhân vật.</div>`;
   } else {
     charGrid.innerHTML = proj.characters
       .map(
@@ -609,10 +654,11 @@ function renderBibleTab() {
   }
 }
 
-function getModelLabel(modelId) {
+function getModelLabel(modelId, shot = null) {
   const m = state.models.find((x) => x.id === modelId);
   if (!m) return modelId;
-  return `${m.version || m.family_name || ""} · ${m.server || ""} (${formatVnd(m.price_from)})`;
+  const price = shot ? estimateLocalShotCost(shot, m) : m.price_from;
+  return `${m.version || m.family_name || ""} · ${m.server || ""} (~${formatVnd(price)})`;
 }
 
 function renderStoryboard() {
@@ -620,20 +666,22 @@ function renderStoryboard() {
   const container = document.getElementById("shots-container");
   const isPortrait = proj.aspectRatio === "9:16";
 
+  const totalDur = (proj.shots || []).reduce((acc, s) => acc + (Number(s.duration) || 5), 0);
   const totalEstimated = (proj.shots || []).reduce((sum, s) => {
-    if (s.estimatedCost) return sum + s.estimatedCost;
     const m = state.models.find((x) => x.id === s.modelId);
-    return sum + (m?.price_from || 0);
+    return sum + estimateLocalShotCost(s, m);
   }, 0);
 
   const summaryEl = document.getElementById("batch-cost-summary");
   if (summaryEl) {
-    summaryEl.textContent = `Tổng ${proj.shots.length} cảnh · Chi phí ước tính từ ~${formatVnd(totalEstimated)} (Bấm "Báo giá toàn phim" để lấy giá chính xác từ KIXA).`;
+    summaryEl.textContent = `Tổng ${proj.shots.length} cảnh (${totalDur} giây) · Dự kiến toàn phim ~${formatVnd(totalEstimated)} (ưu tiên Muse 70đ có tiếng · bấm "Báo giá chính xác toàn phim" trước khi chạy).`;
   }
 
   container.innerHTML = (proj.shots || [])
     .map((shot, idx) => {
       const refs = collectShotReferenceAssets(shot, proj);
+      const modelObj = state.models.find((m) => m.id === shot.modelId);
+      const localEst = estimateLocalShotCost(shot, modelObj);
       const statusLabels = {
         idle: "Chưa dựng",
         queued: "Đang xếp hàng",
@@ -709,6 +757,7 @@ function renderStoryboard() {
           <div class="shot-top-bar">
             <div class="shot-title-cluster">
               <span class="shot-number-badge">CẢNH ${String(idx + 1).padStart(2, "0")}</span>
+              ${shot.emotionalBeat ? `<span class="beat-badge">${escapeHtml(shot.emotionalBeat)}</span>` : ""}
               <input type="text" class="input-text input-sm js-shot-field" data-field="title" value="${escapeAttr(shot.title || "")}" placeholder="Tên cảnh quay" />
             </div>
             <div class="bible-actions">
@@ -731,7 +780,7 @@ function renderStoryboard() {
             <div class="field-group">
               <label>Máy chủ KIXA</label>
               <button type="button" class="btn btn-secondary btn-sm js-pick-shot-server" style="justify-content:space-between;overflow:hidden">
-                <span style="overflow:hidden;text-overflow:ellipsis">${escapeHtml(getModelLabel(shot.modelId))}</span>
+                <span style="overflow:hidden;text-overflow:ellipsis">${escapeHtml(getModelLabel(shot.modelId, shot))}</span>
                 <span>&#9662;</span>
               </button>
             </div>
@@ -740,7 +789,7 @@ function renderStoryboard() {
               <label>Thời lượng (giây)</label>
               <select class="input-select input-sm js-shot-field" data-field="duration">
                 ${[3, 4, 5, 6, 8, 10, 12, 15, 20, 30]
-                  .map((d) => `<option value="${d}" ${Number(shot.duration) === d ? "selected" : ""}>${d} giây</option>`)
+                  .map((d) => `<option value="${d}" ${Number(shot.duration) === d ? "selected" : ""}>${d} giây${shot.modelId === "muse-video-2-sv1" && d === 3 ? " (70 đ)" : shot.modelId === "muse-video-2-sv1" && d === 5 ? " (120 đ)" : shot.modelId === "muse-video-2-sv1" && d === 8 ? " (190 đ)" : ""}</option>`)
                   .join("")}
               </select>
             </div>
@@ -749,7 +798,7 @@ function renderStoryboard() {
               <label>Độ phân giải</label>
               <select class="input-select input-sm js-shot-field" data-field="quality">
                 ${[
-                  { v: "720p", l: "720p HD (Tiết kiệm)" },
+                  { v: "720p", l: "720p HD Gốc (Tiết kiệm nhất)" },
                   { v: "1080p", l: "Full HD 1080p" },
                   { v: "2k", l: "2K Điện ảnh" },
                   { v: "4k", l: "4K Ultra HD" },
@@ -793,7 +842,7 @@ function renderStoryboard() {
             </div>
             <div class="field-group">
               <label>Âm thanh môi trường</label>
-              <input type="text" class="input-text input-sm js-shot-field" data-field="soundCue" value="${escapeAttr(shot.soundCue || "")}" placeholder="VD: Tiếng mưa đêm, tiếng bước chân..." />
+              <input type="text" class="input-text input-sm js-shot-field" data-field="soundCue" value="${escapeAttr(shot.soundCue || "")}" placeholder="VD: Tiếng mưa đêm, tiếng piano nhẹ..." />
             </div>
           </div>
 
@@ -804,7 +853,7 @@ function renderStoryboard() {
                 <span>Tạo âm thanh tự động</span>
               </label>
               <span class="price-readout">
-                ${shot.estimatedCost ? `Giá báo: ${formatVnd(shot.estimatedCost)}` : `Giá gốc SV: ~${formatVnd(state.models.find((m) => m.id === shot.modelId)?.price_from || null)}`}
+                ${shot.estimatedCost ? `Giá báo chính xác: ${formatVnd(shot.estimatedCost)}` : `Dự kiến: ~${formatVnd(localEst)}`}
               </span>
             </div>
 
@@ -927,7 +976,7 @@ async function runAiScriptBreakdown() {
     if (bd.title) proj.title = bd.title;
     if (bd.logline) proj.logline = `${idea}\n\n[Tóm tắt]: ${bd.logline}`;
 
-    const preset = document.getElementById("global-preset-select")?.value || "balanced";
+    const preset = document.getElementById("global-preset-select")?.value || "muse_70d";
 
     proj.characters = (bd.characters || []).map((c, i) => ({
       id: uid("char"),
@@ -954,6 +1003,7 @@ async function runAiScriptBreakdown() {
       const mode = WORKFLOW_MODES.some((w) => w.id === s.workflowMode) ? s.workflowMode : "multi_ref";
       return {
         id: uid("shot"),
+        emotionalBeat: s.emotionalBeat || "",
         title: s.title || `Cảnh ${i + 1}`,
         workflowMode: mode,
         modelId: pickRecommendedModelId(mode, preset, state.models),
@@ -981,9 +1031,160 @@ async function runAiScriptBreakdown() {
 
     scheduleSave(true);
     renderAll();
-    const costNote = res.cost_vnd ? ` (Chi phí AI: ${ res.cost_vnd < 1 ? "< 1" : Math.ceil(res.cost_vnd) } đ)` : "";
+    const costNote = res.cost_vnd ? ` (Chi phí AI: ${res.cost_vnd < 1 ? "< 1" : Math.ceil(res.cost_vnd)} đ)` : "";
     showToast(`Đã tạo kịch bản "${proj.title}" với ${proj.characters.length} nhân vật và ${proj.shots.length} cảnh quay!${costNote}`, "success");
     refreshWalletBalance(true);
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = prevText;
+  }
+}
+
+async function runAutoEmotionalFilm() {
+  if (!hasEffectiveApiKey()) {
+    openModal("modal-wallet");
+    showToast("Hãy nhập KIXA API Key trước để AI tự sáng tác phim ngắn cảm động 1–2 phút.", "info");
+    return;
+  }
+
+  const proj = getActiveProject();
+  const btn = document.getElementById("btn-auto-emotional-film");
+  const prevText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Đạo diễn AI đang sáng tác kịch bản 5 hồi lấy nước mắt (~10–18 giây)...";
+
+  try {
+    const theme = document.getElementById("auto-emotion-theme").value;
+    const pacingPlan = document.getElementById("auto-pacing-plan").value;
+    const customHint = document.getElementById("auto-custom-hint").value.trim();
+    const autoDrawBible = document.getElementById("chk-auto-draw-bible").checked;
+
+    const res = await apiFetch("/api/ai/auto-emotional-film", {
+      method: "POST",
+      body: JSON.stringify({
+        theme,
+        pacingPlan,
+        customHint,
+        aspectRatio: proj.aspectRatio,
+        visualStyle: proj.visualStyle,
+        llmModel: document.getElementById("ai-llm-model").value,
+      }),
+    });
+
+    const bd = res.breakdown;
+    const defaultShotDur = Number(res.shotDuration) || 8;
+
+    proj.title = bd.title || "Phim Ngắn Chạm Cảm Xúc";
+    proj.logline = bd.logline || "";
+    proj.emotionalHook = bd.emotionalHook || "";
+    proj.moralMessage = bd.moralMessage || "";
+
+    // Force global preset selector to Muse 70đ
+    const presetEl = document.getElementById("global-preset-select");
+    if (presetEl) presetEl.value = "muse_70d";
+
+    proj.characters = (bd.characters || []).map((c, i) => ({
+      id: uid("char"),
+      tag: c.tag || `char_${i + 1}`,
+      name: c.name || `Nhân vật ${i + 1}`,
+      role: c.role || "",
+      appearance: c.appearance || "",
+      imagePrompt: c.imagePrompt || c.appearance || "",
+      imageUrl: "",
+      status: "idle",
+    }));
+
+    proj.locations = (bd.locations || []).map((l, i) => ({
+      id: uid("loc"),
+      tag: l.tag || `loc_${i + 1}`,
+      name: l.name || `Bối cảnh ${i + 1}`,
+      atmosphere: l.atmosphere || "",
+      imagePrompt: l.imagePrompt || l.atmosphere || "",
+      imageUrl: "",
+      status: "idle",
+    }));
+
+    proj.shots = (bd.shots || []).map((s, i) => {
+      const mode = s.workflowMode === "i2v" ? "i2v" : "multi_ref";
+      return {
+        id: uid("shot"),
+        emotionalBeat: s.emotionalBeat || `Cảnh ${i + 1}`,
+        title: s.title || `Cảnh ${i + 1}`,
+        workflowMode: mode,
+        modelId: pickRecommendedModelId(mode, "muse_70d", state.models),
+        camera: s.camera || "Cận cảnh biểu cảm điện ảnh",
+        duration: Number(s.duration) || defaultShotDur,
+        quality: "720p",
+        enableAudio: true,
+        characterTags: Array.isArray(s.characterTags) ? s.characterTags : [],
+        locationTag: s.locationTag || "",
+        startFrameUrl: "",
+        endFrameUrl: "",
+        audioUrl: "",
+        actionPrompt: s.actionPrompt || "",
+        dialogue: s.dialogue || "",
+        soundCue: s.soundCue || "",
+        estimatedCost: null,
+        generationId: null,
+        generationCode: null,
+        status: "idle",
+        progress: 0,
+        videoUrl: "",
+        errorMsg: "",
+      };
+    });
+
+    scheduleSave(true);
+    renderAll();
+
+    const totalSec = proj.shots.reduce((acc, s) => acc + (Number(s.duration) || 5), 0);
+    showToast(
+      `Đã sáng tác xong "${proj.title}" (${proj.shots.length} cảnh · ${totalSec} giây · gắn sẵn Muse 70đ)!`,
+      "success"
+    );
+    refreshWalletBalance(true);
+
+    // Optional 1-click Auto Character & Location Reference Drawing (160 đ/image via Muse Image)
+    if (autoDrawBible && (proj.characters.length > 0 || proj.locations.length > 0)) {
+      btn.textContent = `Đang tự vẽ ${proj.characters.length + proj.locations.length} ảnh gốc Nhân vật & Bối cảnh (160 đ/ảnh)...`;
+      showToast("Đang vẽ ảnh gốc khoá mặt Nhân vật & Bối cảnh bằng Muse Image (160 đ/ảnh)...", "info");
+
+      await Promise.all([
+        ...proj.characters.map(async (c) => {
+          c.status = "rendering";
+          renderBibleTab();
+          try {
+            c.imageUrl = await generateMuseImage({
+              prompt: `${proj.visualStyle}. Nhân vật ${c.name} (${c.role || ""}): ${c.imagePrompt || c.appearance}`,
+              aspectRatio: proj.aspectRatio,
+            });
+            c.status = "ready";
+          } catch {
+            c.status = "idle";
+          }
+        }),
+        ...proj.locations.map(async (l) => {
+          l.status = "rendering";
+          renderBibleTab();
+          try {
+            l.imageUrl = await generateMuseImage({
+              prompt: `${proj.visualStyle}. Bối cảnh ${l.name}: ${l.imagePrompt || l.atmosphere}, không có người`,
+              aspectRatio: proj.aspectRatio,
+            });
+            l.status = "ready";
+          } catch {
+            l.status = "idle";
+          }
+        }),
+      ]);
+
+      scheduleSave(true);
+      renderAll();
+      switchTab("storyboard");
+      showToast("Đã khoá xong mặt Nhân vật & Bối cảnh! Bấm 'Render các cảnh chưa dựng' để xuất phim.", "success");
+    }
   } catch (err) {
     showToast(err.message, "error");
   } finally {
@@ -1361,6 +1562,7 @@ function bindEvents() {
     scheduleSave(false);
   });
   document.getElementById("btn-run-ai-breakdown").addEventListener("click", runAiScriptBreakdown);
+  document.getElementById("btn-auto-emotional-film").addEventListener("click", runAutoEmotionalFilm);
 
   // Wallet & Cloud Sync Modal
   document.getElementById("btn-open-wallet").addEventListener("click", () => {

@@ -252,6 +252,182 @@ Thời lượng trung bình mỗi cảnh: ${defaultDuration} giây.`;
   });
 }
 
+const EMOTIONAL_THEMES = {
+  random_touching:
+    "Tự sáng tạo một câu chuyện đời thường Việt Nam mới lạ, tránh lối mòn cũ kỹ, có chi tiết đắt giá và cú lật mở (twist) nhân văn lấy nước mắt người xem ở hồi cuối.",
+  parents_sacrifice:
+    "Tình mẫu tử / phụ tử thầm lặng của cha mẹ nghèo lao động (giấu nỗi vất vả, nhường điều tốt nhất cho con, kỷ vật nhỏ bé bị hiểu lầm cho tới khi sự thật hé lộ).",
+  loyal_pet:
+    "Tình cảm trung thành vô điều kiện giữa chú chó hoặc chú mèo nhỏ với người chủ nghèo / người già neo đơn dưới mưa gió, đánh thức lòng trắc ẩn sâu sắc.",
+  childhood_poverty:
+    "Đứa trẻ nghèo vùng cao hoặc xóm trọ lao động quá đỗi hiểu chuyện, nâng niu từng đồng tiền lẻ hoặc món quà nhỏ dành cho người thân khiến người lớn nghẹn ngào.",
+  stranger_kindness:
+    "Lòng tốt âm thầm giữa những người xa lạ khốn khó giữa đêm mưa thành phố — người cho đi phần cuối cùng của mình và sự hồi đáp bất ngờ chạm tới trái tim.",
+  elderly_loneliness:
+    "Ông bà tuổi xế chiều neo đơn, trí nhớ lúc nhớ lúc quên nhưng tình thương dành cho con cháu vẫn vẹn nguyên qua một vật kỷ niệm bình dị.",
+  redemption_twist:
+    "Một người có vẻ ngoài lam lũ / bị hiểu lầm và xua đuổi suốt đầu phim, nhưng cú twist cuối phim tiết lộ sự hy sinh thầm lặng cứu giúp người khác của họ.",
+  silent_hero:
+    "Những người lao động thầm lặng trong đêm (cô lao công, chú bảo vệ già, người nhặt ve chai) với nghĩa cử cao đẹp không ai ngờ tới.",
+};
+
+async function handleAiAutoEmotionalFilm(request, apiKey) {
+  if (!apiKey) {
+    return jsonResponse(
+      {
+        error: {
+          code: "missing_api_key",
+          message: "Vui lòng nhập KIXA API Key (kx_live_...) ở góc trên phải để AI tự sáng tác kịch bản.",
+        },
+      },
+      401
+    );
+  }
+
+  let payload;
+  try {
+    payload = await request.json();
+  } catch {
+    return jsonResponse({ error: { code: "bad_json", message: "Dữ liệu gửi lên không hợp lệ." } }, 400);
+  }
+
+  const {
+    theme = "random_touching",
+    pacingPlan = "90s_cinema",
+    customHint = "",
+    aspectRatio = "9:16",
+    visualStyle = "Điện ảnh 35mm chân thực, ánh sáng chiều sâu Kodak Vision3 500T, hạt phim tự nhiên",
+    llmModel = "deepseek/deepseek-v4.1-flash-1214",
+  } = payload;
+
+  // Pacing plans optimized specifically for Muse Video 2 SV1 (70đ for 3s, 120đ for 5s, 190đ for 8s)
+  const PACING_CONFIGS = {
+    "60s_70d": { targetSeconds: 60, shotCount: 20, shotDuration: 3, label: "60 giây (20 cảnh × 3s · đúng gói 70 đ/cảnh)" },
+    "75s_120d": { targetSeconds: 75, shotCount: 15, shotDuration: 5, label: "75 giây (15 cảnh × 5s · 120 đ/cảnh)" },
+    "90s_cinema": { targetSeconds: 96, shotCount: 12, shotDuration: 8, label: "1 phút 36 giây (12 cảnh × 8s · 190 đ/cảnh)" },
+    "120s_epic": { targetSeconds: 120, shotCount: 15, shotDuration: 8, label: "2 phút (15 cảnh × 8s · 190 đ/cảnh)" },
+  };
+
+  const plan = PACING_CONFIGS[pacingPlan] || PACING_CONFIGS["90s_cinema"];
+  const themeInstruction = EMOTIONAL_THEMES[theme] || EMOTIONAL_THEMES.random_touching;
+
+  const systemPrompt = `Bạn là Đạo diễn & Biên kịch Phim ngắn Điện ảnh Nhân văn hàng đầu Việt Nam, bậc thầy kể chuyện chạm vào lòng trắc ẩn và lấy nước mắt khán giả chỉ trong 1–2 phút.
+
+NHIỆM VỤ:
+Tự sáng tác hoàn toàn một kịch bản phim ngắn cảm động dài ~${plan.targetSeconds} giây (gồm ĐÚNG ${plan.shotCount} cảnh quay, mỗi cảnh dài ${plan.shotDuration} giây), tối ưu cho model video AI "Muse Video 2 · SV1" (giữ đồng nhất mặt nhân vật bằng ảnh tham chiếu và tạo âm thanh môi trường/thoại tự nhiên).
+
+NGUYÊN TẮC KỂ CHUYỆN LẤY NƯỚC MẮT (CẤU TRÚC 5 HỒI):
+1. Hồi 1 - Mở đầu giữ chân (Cảnh 1–2): Bắt đầu ngay bằng một hình ảnh cận cảnh đời thường gây tò mò và xót xa (đôi bàn tay nứt nẻ, hộp cơm nguội, ánh mắt ướt mưa, đồng tiền lẻ vuốt phẳng...).
+2. Hồi 2 - Hoàn cảnh éo le & Thử thách (Cảnh 3 đến ~35% phim): Khắc họa sự thiếu thốn, sự hy sinh âm thầm hoặc sự hiểu lầm/lạnh nhạt của người đời.
+3. Hồi 3 - Chi tiết chạm tim (Giữa phim): Một cử chỉ nâng niu nhỏ bé, sự nhẫn nại dịu dàng.
+4. Hồi 4 - Cao trào vỡ òa / Cú Twist sự thật (~75%–90% phim): Lật mở lý do thật sự phía sau hành động đầu phim khiến người xem nghẹn lòng rơi nước mắt ("Show, don't tell" — dùng hình ảnh cận mặt, đôi mắt đỏ hoe, kỷ vật mở ra).
+5. Hồi 5 - Dư âm nhân văn (1–2 cảnh cuối): Khoảnh khắc lắng đọng, ánh sáng ấm áp của lòng trắc ẩn kèm 1 câu thoại/lời dẫn sâu sắc nhớ mãi.
+
+TỐI ƯU CHI PHÍ CHO MUSE 70Đ:
+- Chỉ xây dựng tối đa 2 đến 3 nhân vật cốt lõi và 1 đến 2 bối cảnh chính để tiết kiệm tiền tạo ảnh gốc nhưng giữ mặt nhân vật đồng nhất 100% xuyên suốt ${plan.shotCount} cảnh.
+- Tất cả các cảnh dùng "workflowMode": "multi_ref" (hoặc "i2v" cho đại cảnh không người) để chạy trọn gói trên Muse Video 2 SV1 siêu rẻ có sẵn âm thanh, không bắt người dùng thu âm ngoài.
+- Trong "actionPrompt" của mỗi cảnh: mô tả thật chi tiết ngôn ngữ cơ thể, biểu cảm ánh mắt, giọt nước mắt, đạo cụ, ánh sáng điện ảnh Việt Nam chân thực để model Muse dựng hình giàu cảm xúc nhất.
+
+YÊU CẦU ĐỊNH DẠNG:
+Chỉ trả về DUY NHẤT 1 JSON object hợp lệ (không có văn bản giải thích ngoài JSON):
+{
+  "title": "Tên phim ngắn giàu cảm xúc",
+  "logline": "Tóm tắt cốt truyện cảm động trong 2 câu",
+  "emotionalHook": "Câu caption + 5 hashtag chuẩn viral TikTok/Reels/Shorts khơi gợi sự đồng cảm",
+  "moralMessage": "Thông điệp nhân văn đọng lại cuối phim",
+  "characters": [
+    {
+      "tag": "char_1",
+      "name": "Tên nhân vật",
+      "role": "Vai trò & độ tuổi",
+      "appearance": "Mô tả cố định khuôn mặt, làn da, mái tóc, trang phục mộc mạc đặc trưng giữ nguyên suốt phim",
+      "imagePrompt": "Prompt chi tiết vẽ ảnh chân dung nửa người nhân vật rõ nét khuôn mặt và trang phục trên nền ánh sáng điện ảnh tự nhiên (${visualStyle}), tỷ lệ ${aspectRatio}, không chữ"
+    }
+  ],
+  "locations": [
+    {
+      "tag": "loc_1",
+      "name": "Tên bối cảnh Việt Nam gần gũi",
+      "atmosphere": "Ánh sáng, thời tiết, không khí cảm xúc",
+      "imagePrompt": "Prompt chi tiết vẽ bối cảnh không có người (${visualStyle}), tỷ lệ ${aspectRatio}, giàu chiều sâu điện ảnh, không chữ"
+    }
+  ],
+  "shots": [
+    {
+      "shotNumber": 1,
+      "emotionalBeat": "Hồi 1 · Mở đầu chạm mắt",
+      "title": "Tên ngắn của cảnh",
+      "workflowMode": "multi_ref",
+      "camera": "Cỡ cảnh & chuyển động máy (ưu tiên Đặc tả / Cận cảnh biểu cảm đôi mắt, bàn tay & Trung cảnh dolly chậm)",
+      "duration": ${plan.shotDuration},
+      "characterTags": ["char_1"],
+      "locationTag": "loc_1",
+      "actionPrompt": "Mô tả chi tiết diễn xuất tinh tế, biểu cảm khuôn mặt, hành động cụ thể, ánh sáng và bối cảnh trong ${plan.shotDuration} giây.",
+      "dialogue": "Lời dẫn chuyện trầm ấm hoặc lời thoại ngắn đắt giá (để rỗng nếu cảnh diễn xuất im lặng lấy cảm xúc)",
+      "soundCue": "Âm thanh tự nhiên & tiếng nhạc piano/violin mộc mạc nhẹ nhàng"
+    }
+  ]
+}`;
+
+  const userPrompt = `Chủ đề cảm xúc: ${themeInstruction}
+${customHint ? `Gợi ý / Chi tiết người dùng muốn đưa thêm vào phim: ${String(customHint).trim()}` : "Hãy tự do sáng tạo cốt truyện mới mẻ, chân thật và lấy nước mắt nhất."}
+Thời lượng & Nhịp dựng: ${plan.label} (Tạo ĐÚNG ${plan.shotCount} shots, mỗi shot ${plan.shotDuration} giây, tổng ~${plan.targetSeconds} giây).
+Tỷ lệ khung hình: ${aspectRatio}.
+Phong cách hình ảnh: ${visualStyle}.`;
+
+  const upstream = await fetch(`${KIXA_API_BASE}/v1/chat/completions`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: llmModel,
+      temperature: 0.82,
+      max_tokens: 12000,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+    }),
+  });
+
+  const costVndHeader = upstream.headers.get("X-Cost-VND");
+  const rawJson = await upstream.json().catch(() => null);
+
+  if (!upstream.ok) {
+    return jsonResponse(
+      rawJson || { error: { code: "llm_failed", message: `Lỗi gọi AI sáng tác (HTTP ${upstream.status})` } },
+      upstream.status
+    );
+  }
+
+  const content = rawJson?.choices?.[0]?.message?.content || "";
+  const parsed = extractJsonObject(content);
+  if (!parsed || !Array.isArray(parsed.shots) || parsed.shots.length === 0) {
+    return jsonResponse(
+      {
+        error: {
+          code: "parse_error",
+          message: "AI trả về kịch bản chưa hoàn chỉnh. Vui lòng bấm tạo lại lần nữa.",
+        },
+        rawContent: content,
+      },
+      502
+    );
+  }
+
+  return jsonResponse({
+    object: "auto_emotional_film",
+    model: llmModel,
+    pacingPlan,
+    shotDuration: plan.shotDuration,
+    usage: rawJson?.usage || null,
+    cost_vnd: rawJson?.usage?.cost_vnd ?? (costVndHeader ? Number(costVndHeader) : null),
+    breakdown: parsed,
+  });
+}
+
 async function handleAiEnhancePrompt(request, apiKey) {
   if (!apiKey) {
     return jsonResponse(
@@ -500,6 +676,9 @@ export default {
       const apiKey = getApiKey(request, env);
 
       // 4. Structured AI Film Director Helpers
+      if (pathname === "/api/ai/auto-emotional-film" && request.method === "POST") {
+        return await handleAiAutoEmotionalFilm(request, apiKey);
+      }
       if (pathname === "/api/ai/script-breakdown" && request.method === "POST") {
         return await handleAiBreakdown(request, apiKey);
       }
