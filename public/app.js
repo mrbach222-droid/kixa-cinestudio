@@ -394,7 +394,7 @@ async function loadKixaCatalog() {
     state.families = famRes?.data || [];
     state.models = modRes?.data || [];
     if (badge) {
-      badge.textContent = `${state.models.length} máy chủ KIXA trực tuyến`;
+      badge.textContent = `Xưởng phim AI · ${state.models.length} máy chủ trực tuyến`;
     }
     const catBtn = document.getElementById("btn-open-catalog");
     if (catBtn) {
