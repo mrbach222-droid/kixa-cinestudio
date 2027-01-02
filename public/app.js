@@ -6,7 +6,7 @@ import {
   findFallbackModel,
   collectShotReferenceAssets,
   buildKixaPayload,
-} from "./kixa-router.js?v=10";
+} from "./kixa-router.js?v=11";
 
 import {
   formatVnd,
@@ -17,7 +17,7 @@ import {
   mergeFilmInBrowser,
   captureVideoLastFrameBlob,
   VoiceRecorderController,
-} from "./film-exporter.js?v=10";
+} from "./film-exporter.js?v=11";
 
 /* ======================== IndexedDB Storage ======================== */
 const DB_NAME = "KixaCineStudioDB";
@@ -1078,6 +1078,7 @@ function renderCinemaTab() {
 }
 
 function renderAll() {
+  try { renderSeriesPlan(); } catch {}
   renderHeaderAndBadges();
   renderScriptTab();
   renderBibleTab();
@@ -1137,6 +1138,7 @@ async function runAiScriptBreakdown() {
       status: "idle",
     }));
 
+    const prevLocsForCarry = proj.locations || [];
     proj.locations = (bd.locations || []).map((l, i) => ({
       id: uid("loc"),
       tag: l.tag || `loc_${i + 1}`,
@@ -1206,7 +1208,7 @@ async function runAutoEmotionalFilm() {
   try {
     const theme = document.getElementById("auto-emotion-theme").value;
     const pacingPlan = document.getElementById("auto-pacing-plan").value;
-    const customHint = document.getElementById("auto-custom-hint").value.trim();
+    const customHint = (proj.pendingEpisodeHint || document.getElementById("auto-custom-hint").value.trim());
     const npcMode = document.getElementById("auto-npc-mode")?.value || "main_plus_loc";
     const mainCharacterHint = document.getElementById("auto-main-char-desc")?.value.trim() || "";
     const uploadedMainUrl = state.protagonistImageUrl || "";
@@ -1237,6 +1239,12 @@ async function runAutoEmotionalFilm() {
     proj.moralMessage = bd.moralMessage || "";
     proj.sceneContinuityAnchor = bd.sceneContinuityAnchor || "";
     proj.cnPromptMode = true;
+    proj.pendingEpisodeHint = "";
+    if (proj.series && proj.series.currentEp) {
+      const ep = proj.series.episodes.find((e) => e.no === proj.series.currentEp);
+      if (ep) { ep.status = "done"; ep.recap = `${bd.title || ""}: ${bd.logline || ""}`; }
+      proj.title = `${proj.series.title} · Tập ${proj.series.currentEp}${ep?.title ? " – " + ep.title : ""}`;
+    }
 
     // Force global preset selector to Muse 70đ
     const presetEl = document.getElementById("global-preset-select");
@@ -1288,6 +1296,10 @@ async function runAutoEmotionalFilm() {
       imageUrl: "",
       status: "idle",
     }));
+    proj.locations.forEach((nl) => {
+      const old = prevLocsForCarry.find((o) => o.imageUrl && o.name && o.name.trim().toLowerCase() === String(nl.name).trim().toLowerCase());
+      if (old) { nl.imageUrl = old.imageUrl; nl.status = "ready"; }
+    });
 
     const defaultLocTag = proj.locations[0]?.tag || "";
 
@@ -1774,6 +1786,12 @@ function bindEvents() {
   });
   document.getElementById("btn-run-ai-breakdown").addEventListener("click", runAiScriptBreakdown);
   document.getElementById("btn-auto-emotional-film").addEventListener("click", runAutoEmotionalFilm);
+  document.getElementById("btn-series-plan").addEventListener("click", generateSeriesPlan);
+  document.getElementById("btn-next-episode").addEventListener("click", makeNextEpisode);
+  document.getElementById("series-plan-view").addEventListener("click", (e) => {
+    const b = e.target.closest(".js-make-episode");
+    if (b) startEpisode(Number(b.dataset.ep));
+  });
 
   // 1-Click Protagonist Photo Upload & Lock bindings
   const protFileInput = document.getElementById("input-protagonist-file");
@@ -2865,6 +2883,171 @@ function bindEvents() {
 }
 
 /* ======================== Bootstrap ======================== */
+
+/* ===== PHIM NHIỀU TẬP ===== */
+function buildEpisodeHint(series, ep) {
+  const prev = series.episodes.find((e) => e.no === ep.no - 1);
+  const isFinale = ep.no === series.episodes[series.episodes.length - 1].no;
+  const cast = (series.cast || []).map((c) => `${c.name} (${c.role}; ${c.look})`).join("; ");
+  return [
+    `PHIM NHIỀU TẬP "${series.title}" — TẬP ${ep.no}/${series.episodes[series.episodes.length - 1].no}: "${ep.title}". Giữ đúng nhân vật, trang phục, giọng phim đã có.`,
+    series.world ? `Thế giới: ${series.world}.` : "",
+    cast ? `Dàn nhân vật cố định: ${cast}.` : "",
+    series.seasonArc ? `Tuyến chính cả bộ: ${series.seasonArc}.` : "",
+    prev ? `TẬP TRƯỚC: ${prev.recap || prev.synopsis} — Điểm treo cần nối tiếp ngay đầu tập này: ${prev.cliffhanger}.` : "",
+    `HOOK MỞ TẬP (3 giây đầu): ${ep.hook || ""}`,
+    `DIỄN BIẾN TẬP NÀY: ${ep.synopsis}`,
+    ep.beats?.length ? `Các hồi: ${ep.beats.join(" | ")}` : "",
+    ep.location ? `Bối cảnh chính (dùng đúng tên này, tái sử dụng): ${ep.location}.` : "",
+    isFinale
+      ? `ĐÂY LÀ TẬP CUỐI: giải quyết trọn vẹn mọi tuyến, kết thấm thía. Kết: ${ep.cliffhanger}`
+      : `CUỐI TẬP PHẢI KẾT BẰNG ĐIỂM TREO: ${ep.cliffhanger} (cảnh cuối dừng đúng khoảnh khắc gây tò mò để người xem muốn xem tập sau).`,
+  ].filter(Boolean).join("\n");
+}
+
+function renderSeriesPlan() {
+  const view = document.getElementById("series-plan-view");
+  if (!view) return;
+  const proj = getActiveProject();
+  const sr = proj?.series;
+  if (!sr) { view.innerHTML = ""; return; }
+  view.innerHTML = `
+    <div class="series-ep-card"><h4>${escapeHtml(sr.title)}</h4>
+      <p>${escapeHtml(sr.logline || "")}</p>
+      <p><strong>Tuyến chính:</strong> ${escapeHtml(sr.seasonArc || "")}</p></div>
+    ${sr.episodes.map((e) => `
+      <div class="series-ep-card">
+        <h4>Tập ${e.no}: ${escapeHtml(e.title)} ${e.status === "done" ? '<span class="ep-done">✓ đã dựng kịch bản</span>' : ""}</h4>
+        <p>${escapeHtml(e.synopsis || "")}</p>
+        <p><em>Điểm treo:</em> ${escapeHtml(e.cliffhanger || "")}</p>
+        <button type="button" class="btn btn-ghost btn-xs js-make-episode" data-ep="${e.no}">Làm tập ${e.no}</button>
+      </div>`).join("")}`;
+}
+
+async function generateSeriesPlan() {
+  if (!hasEffectiveApiKey()) { openModal("modal-wallet"); return; }
+  const proj = getActiveProject();
+  const btn = document.getElementById("btn-series-plan");
+  const prev = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Biên kịch AI đang lên đề cương trọn bộ...";
+  try {
+    const seconds = Number(document.getElementById("series-seconds").value) || 90;
+    const themeSel = document.getElementById("auto-emotion-theme");
+    const res = await apiFetch("/api/ai/series-plan", {
+      method: "POST",
+      body: JSON.stringify({
+        idea: document.getElementById("series-idea").value.trim(),
+        genre: themeSel.options[themeSel.selectedIndex]?.text || "",
+        episodes: Number(document.getElementById("series-episodes").value) || 6,
+        episodeSeconds: seconds,
+        mainCharacterHint: document.getElementById("auto-main-char-desc")?.value.trim() || "",
+        llmModel: document.getElementById("ai-llm-model").value,
+      }),
+    });
+    const p = res.plan;
+    proj.series = {
+      title: p.seriesTitle || "Bộ phim nhiều tập",
+      logline: p.logline || "", world: p.world || "", seasonArc: p.seasonArc || "",
+      cast: p.cast || [], seconds, currentEp: 0,
+      episodes: (p.episodes || []).map((e, i) => ({ ...e, no: Number(e.no) || i + 1, status: "idle" })),
+    };
+    scheduleSave(true);
+    renderSeriesPlan();
+    showToast(`Đã lên đề cương ${proj.series.episodes.length} tập!`, "success");
+  } catch (err) {
+    showToast(err.message || "Lỗi lên đề cương", "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = prev;
+  }
+}
+
+function pacingForSeconds(sec) {
+  return sec <= 60 ? "60s_cn_seamless" : sec >= 120 ? "120s_cn_seamless" : "90s_cn_seamless";
+}
+
+async function startEpisode(no) {
+  let proj = getActiveProject();
+  const series = proj.series;
+  if (!series) return;
+  const ep = series.episodes.find((e) => e.no === no);
+  if (!ep) return;
+  const hasWork = proj.shots.some((s) => s.videoUrl || s.actionPrompt);
+  if (hasWork && proj.series.currentEp !== no) {
+    // mỗi tập là 1 dự án riêng, kế thừa nhân vật + bối cảnh + ảnh
+    const np = createBlankProject(state.projects.length + 1);
+    np.aspectRatio = proj.aspectRatio;
+    np.visualStyle = proj.visualStyle;
+    np.characters = JSON.parse(JSON.stringify(proj.characters || []));
+    np.locations = JSON.parse(JSON.stringify(proj.locations || []));
+    np.shots = [];
+    np.series = JSON.parse(JSON.stringify(series));
+    state.projects.unshift(np);
+    state.activeProjectId = np.id;
+    proj = np;
+  }
+  proj.series.currentEp = no;
+  proj.pendingEpisodeHint = buildEpisodeHint(proj.series, ep);
+  document.getElementById("auto-pacing-plan").value = pacingForSeconds(proj.series.seconds || 90);
+  scheduleSave(true);
+  renderAll();
+  switchTab("script");
+  showToast(`Đang dựng kịch bản Tập ${no}...`, "info");
+  await runAutoEmotionalFilm();
+  // đồng bộ trạng thái tập về mọi dự án cùng bộ
+  state.projects.forEach((pr) => {
+    if (pr.series && pr.series.title === proj.series.title) {
+      pr.series.episodes = JSON.parse(JSON.stringify(proj.series.episodes));
+    }
+  });
+  scheduleSave(true);
+  renderSeriesPlan();
+}
+
+async function makeNextEpisode() {
+  if (!hasEffectiveApiKey()) { openModal("modal-wallet"); return; }
+  const proj = getActiveProject();
+  if (!proj.shots.some((s) => s.actionPrompt)) { showToast("Hãy dựng xong tập hiện tại trước.", "info"); return; }
+  if (proj.series) {
+    const next = proj.series.episodes.find((e) => e.no === (proj.series.currentEp || 0) + 1);
+    if (next) { await startEpisode(next.no); return; }
+    showToast("Đã hết tập trong đề cương. Hãy lên đề cương mới.", "info");
+    return;
+  }
+  // Phim lẻ -> tạo đề cương tiếp nối từ tập hiện có
+  const btn = document.getElementById("btn-next-episode");
+  const prevTxt = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Biên kịch AI đang nghĩ tập tiếp theo...";
+  try {
+    const seconds = Number(document.getElementById("series-seconds").value) || 90;
+    const recap = `Tập 1 "${proj.title}": ${proj.logline}\nNhân vật: ${(proj.characters || []).map((c) => `${c.name} (${c.appearance})`).join("; ")}\nBối cảnh: ${(proj.locations || []).map((l) => l.name).join(", ")}\nDiễn biến: ${proj.shots.map((s) => s.title + (s.dialogue ? ` — "${s.dialogue}"` : "")).join(" | ")}\nCảnh cuối: ${proj.shots[proj.shots.length - 1]?.actionPrompt || ""}`;
+    const res = await apiFetch("/api/ai/series-plan", {
+      method: "POST",
+      body: JSON.stringify({
+        idea: "Viết các tập TIẾP THEO cho phim đã có, phải nối thẳng từ kết thúc tập 1, nâng xung đột và mở rộng bí mật.",
+        episodes: 4, startNo: 2, episodeSeconds: seconds, recap,
+        llmModel: document.getElementById("ai-llm-model").value,
+      }),
+    });
+    const p = res.plan;
+    const ep1 = { no: 1, title: proj.title, synopsis: proj.logline, recap: `${proj.title}: ${proj.logline}`, cliffhanger: proj.moralMessage || proj.shots[proj.shots.length - 1]?.title || "", status: "done" };
+    proj.series = {
+      title: p.seriesTitle || proj.title, logline: p.logline || proj.logline, world: p.world || "", seasonArc: p.seasonArc || "",
+      cast: p.cast || [], seconds, currentEp: 1,
+      episodes: [ep1, ...(p.episodes || []).map((e, i) => ({ ...e, no: Number(e.no) || i + 2, status: "idle" }))],
+    };
+    scheduleSave(true);
+    await startEpisode(2);
+  } catch (err) {
+    showToast(err.message || "Lỗi tạo tập tiếp theo", "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = prevTxt;
+  }
+}
+
 async function initStudio() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch(() => {});

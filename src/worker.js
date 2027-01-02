@@ -436,6 +436,13 @@ async function handleAiAutoEmotionalFilm(request, apiKey) {
   } = payload;
 
   const PACING_CONFIGS = {
+    "60s_cn_seamless": {
+      targetSeconds: 60,
+      shotCount: 4,
+      shotDuration: 15,
+      multiCut: true,
+      label: "1 phút (4 cảnh × 15s · ~1.360 đ)",
+    },
     "90s_cn_seamless": {
       targetSeconds: 90,
       shotCount: 6,
@@ -667,6 +674,103 @@ Phong cách hình ảnh: ${visualStyle}.`;
     cost_vnd: rawJson?.usage?.cost_vnd ?? (costVndHeader ? Number(costVndHeader) : null),
     breakdown: parsed,
   });
+}
+
+async function handleAiSeriesPlan(request, apiKey) {
+  if (!apiKey) {
+    return jsonResponse({ error: { code: "missing_api_key", message: "Vui lòng nhập KIXA API Key." } }, 401);
+  }
+  let payload;
+  try {
+    payload = await request.json();
+  } catch {
+    return jsonResponse({ error: { code: "bad_json", message: "JSON không hợp lệ." } }, 400);
+  }
+  const {
+    idea = "",
+    genre = "",
+    episodes = 6,
+    episodeSeconds = 90,
+    recap = "",
+    startNo = 1,
+    mainCharacterHint = "",
+    llmModel = "deepseek/deepseek-v4.1-flash-1214",
+  } = payload;
+  const n = Math.max(1, Math.min(20, Number(episodes) || 6));
+  const first = Math.max(1, Number(startNo) || 1);
+  const last = first + n - 1;
+
+  const systemPrompt = `Bạn là Tổng biên kịch (Head Writer) của các bộ phim ngắn nhiều tập (短剧 / drama Trung Quốc) ăn khách trên Douyin, ReelShort, DramaBox. Nhiệm vụ: lên ĐỀ CƯƠNG trọn bộ thật logic, lôi cuốn, khiến người xem không thể bỏ tập sau.
+
+CÔNG THỨC BẮT BUỘC:
+1. HOOK 3 GIÂY: mỗi tập mở bằng một tình huống gây tò mò/bức xúc/xúc động ngay lập tức (bị sỉ nhục, bị phản bội, phát hiện bí mật, suýt gặp nạn...).
+2. CẤU TRÚC MỖI TẬP (${episodeSeconds}s): Mở (hook) → Xung đột leo thang → Đảo chiều/打脸 (kẻ coi thường bị vả mặt, lật thân phận, lộ chứng cứ) → Đỉnh điểm cảm xúc → CLIFFHANGER (điểm treo) dẫn thẳng sang tập sau.
+3. LOGIC NHÂN QUẢ: mọi sự kiện phải xuất phát từ hành động/ động cơ của nhân vật; tập sau bắt đầu ngay từ điểm treo tập trước; đồ vật, manh mối gieo ở tập đầu phải được thu hồi ở tập sau.
+4. TUYẾN PHÁT TRIỂN: nhân vật chính có mục tiêu rõ + khuyết điểm; phản diện có động cơ thuyết phục, mạnh dần lên; có 1 bí mật/thân phận ẩn được hé lộ từng lớp; giữa phim có 1 cú twist lớn (khoảng 50%); các tập cuối giải quyết trọn vẹn, có cái kết thấm thía (HE, SE hoặc mở đầy dư vị).
+5. CẢM XÚC: xen kẽ căng thẳng – ngọt/ấm áp – hài đời thường – nước mắt. Lời thoại đời thường, ngắn, có câu đắt giá.
+6. THỰC TẾ SẢN XUẤT AI: mỗi tập chỉ 1–2 bối cảnh chính, tối đa 3–4 nhân vật có thoại; bối cảnh lặp lại xuyên suốt bộ để nhất quán; không cảnh chiến trận/đám đông hoành tráng.
+7. Chủ đề/ngôn ngữ: toàn bộ bằng tiếng Việt, bối cảnh phù hợp với thể loại người dùng chọn.
+
+Chỉ trả về DUY NHẤT 1 JSON object hợp lệ:
+{
+  "seriesTitle": "Tên bộ phim cuốn hút",
+  "logline": "Tóm tắt toàn bộ bộ phim 2-3 câu",
+  "world": "Bối cảnh thế giới, thời đại, quy tắc đặc biệt (nếu có hệ thống/xuyên không)",
+  "visualStyleNote": "Chất liệu hình ảnh thống nhất cả bộ (màu sắc, ánh sáng, trang phục đặc trưng)",
+  "seasonArc": "Tuyến chính của cả bộ: mục tiêu, phản diện, twist giữa phim, kết thúc",
+  "cast": [ { "name": "Tên", "role": "Vai trò", "look": "Ngoại hình & trang phục cố định", "secret": "Bí mật/động cơ" } ],
+  "locations": [ "Tên bối cảnh lặp lại 1", "Tên bối cảnh 2" ],
+  "episodes": [
+    {
+      "no": ${first},
+      "title": "Tên tập",
+      "hook": "Cảnh mở 3 giây gây tò mò",
+      "synopsis": "Diễn biến tập 4-6 câu, có nhân quả rõ ràng",
+      "beats": ["Hồi 1...", "Hồi 2...", "Hồi 3...", "Hồi 4 (đảo chiều)...", "Hồi 5 (cao trào + điểm treo)"],
+      "location": "Bối cảnh chính của tập",
+      "cliffhanger": "Điểm treo cuối tập dẫn sang tập sau (tập cuối ghi cái kết)"
+    }
+  ]
+}
+Phải có ĐÚNG ${n} tập, đánh số từ ${first} đến ${last}.`;
+
+  const userPrompt = `Thể loại / chủ đề: ${String(genre || "tự chọn thể loại drama hấp dẫn")}
+Ý tưởng người dùng: ${String(idea || "Hãy tự nghĩ một bộ phim thật lôi cuốn").trim()}
+${mainCharacterHint ? `Nhân vật chính (đã có ảnh): ${mainCharacterHint}\n` : ""}${
+    recap
+      ? `ĐÃ CÓ TẬP TRƯỚC (giữ nguyên nhân vật, bối cảnh, giọng phim; các tập mới tiếp nối trực tiếp):\n${String(recap).slice(0, 3500)}\n`
+      : ""
+  }Số tập cần viết: ${n} (từ tập ${first}). Mỗi tập dài ~${episodeSeconds} giây.`;
+
+  const upstream = await fetch(`${KIXA_API_BASE}/v1/chat/completions`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: llmModel,
+      temperature: 0.85,
+      max_tokens: 12000,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+    }),
+  });
+  const rawJson = await upstream.json().catch(() => null);
+  if (!upstream.ok) {
+    return jsonResponse(
+      rawJson || { error: { code: "llm_failed", message: `Lỗi AI (HTTP ${upstream.status})` } },
+      upstream.status
+    );
+  }
+  const content = rawJson?.choices?.[0]?.message?.content || "";
+  const parsed = extractJsonObject(content);
+  if (!parsed || !Array.isArray(parsed.episodes) || parsed.episodes.length === 0) {
+    return jsonResponse(
+      { error: { code: "parse_error", message: "AI trả về đề cương chưa hoàn chỉnh. Hãy bấm tạo lại." }, rawContent: content },
+      502
+    );
+  }
+  return jsonResponse({ object: "series_plan", model: llmModel, plan: parsed });
 }
 
 async function handleAiEnhancePrompt(request, apiKey) {
@@ -923,6 +1027,9 @@ export default {
       // 4. Structured AI Film Director Helpers
       if (pathname === "/api/ai/auto-emotional-film" && request.method === "POST") {
         return await handleAiAutoEmotionalFilm(request, apiKey);
+      }
+      if (pathname === "/api/ai/series-plan" && request.method === "POST") {
+        return await handleAiSeriesPlan(request, apiKey);
       }
       if (pathname === "/api/ai/script-breakdown" && request.method === "POST") {
         return await handleAiBreakdown(request, apiKey);

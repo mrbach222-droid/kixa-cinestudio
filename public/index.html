@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=10" />
+  <link rel="stylesheet" href="/styles.css?v=11" />
 </head>
 <body>
   <div class="app-shell">
@@ -75,6 +75,39 @@
     <main class="studio-main">
       <!-- TAB 1: SCRIPT & AI DIRECTOR -->
       <section class="tab-pane active" id="pane-script" aria-labelledby="nav-tab-script">
+        <!-- SERIES (PHIM NHIỀU TẬP) -->
+        <div class="panel" id="series-panel">
+          <div class="panel-header" style="margin-bottom:10px">
+            <div>
+              <h2 class="panel-title">Phim Nhiều Tập · Drama kiểu Trung Quốc</h2>
+              <p class="panel-desc">AI lên đề cương trọn bộ: mỗi tập có hook mở đầu, đảo chiều &amp; điểm treo nối sang tập sau. Xong bấm “Làm tập N” để dựng từng tập (giữ nguyên nhân vật &amp; bối cảnh).</p>
+            </div>
+          </div>
+          <div class="auto-composer-grid">
+            <div class="field-group full-width">
+              <label for="series-idea">Ý tưởng bộ phim (bỏ trống để AI tự nghĩ)</label>
+              <input type="text" id="series-idea" class="input-text" placeholder="VD: Chàng trai nghèo bị khinh thường, bất ngờ thừa kế bí mật gia tộc..." />
+            </div>
+            <div class="field-group">
+              <label for="series-episodes">Số tập</label>
+              <select id="series-episodes" class="input-select">
+                <option value="3">3 tập</option><option value="5">5 tập</option><option value="6" selected>6 tập</option><option value="8">8 tập</option><option value="10">10 tập</option><option value="12">12 tập</option><option value="15">15 tập</option><option value="20">20 tập</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label for="series-seconds">Thời lượng mỗi tập</label>
+              <select id="series-seconds" class="input-select">
+                <option value="60">60 giây (~1.360 đ/tập)</option><option value="90" selected>90 giây (~2.040 đ/tập)</option><option value="120">120 giây (~2.720 đ/tập)</option>
+              </select>
+            </div>
+          </div>
+          <div class="composer-footer-row">
+            <span class="field-hint" style="margin:0">Thể loại lấy theo ô “Chủ đề” bên dưới. Lên đề cương chỉ tốn vài đồng.</span>
+            <button type="button" id="btn-series-plan" class="btn btn-primary">Lên Ý Tưởng Bộ Phim Nhiều Tập</button>
+          </div>
+          <div id="series-plan-view"></div>
+        </div>
+
         <!-- MULTI-GENRE 1-2 MIN AUTO DIRECTOR (SYSTEM, ISEKAI, MEANINGFUL, TOUCHING · MUSE 70Đ) -->
         <div class="panel auto-composer-panel">
           <div class="panel-header" style="margin-bottom:14px">
@@ -150,6 +183,7 @@
             <div class="field-group">
               <label for="auto-pacing-plan">Thời lượng &amp; Kỹ thuật chống khựng giật (Muse SV1)</label>
               <select id="auto-pacing-plan" class="input-select">
+                <option value="60s_cn_seamless">1 Phút · Chuẩn Phim TQ (4 cảnh dài × 15s · ~1.360 đ)</option>
                 <option value="90s_cn_seamless" selected>1 Phút 30s · Chuẩn Phim TQ Mượt Liền Mạch (6 cảnh dài × 15s tự chuyển góc · ~2.040 đ)</option>
                 <option value="120s_cn_seamless">2 Phút · Chuẩn Phim TQ Trọn Bộ (8 cảnh dài × 15s tự chuyển góc · ~2.720 đ)</option>
                 <option value="90s_cinema">~1 Phút 35s · Điện ảnh 12 cảnh (12 cảnh × 8s · ~2.280 đ cả phim)</option>
@@ -370,6 +404,7 @@
           <div class="export-sidebar panel">
             <h2 class="panel-title">Xuất Phim &amp; Lưu trữ Vĩnh viễn</h2>
             <p class="panel-desc">KIXA chỉ giữ file trên máy chủ 7 ngày. Hãy xuất phim hoàn chỉnh hoặc tải gói cảnh gốc về điện thoại / máy tính của bạn.</p>
+            <button type="button" id="btn-next-episode" class="btn btn-primary" style="width:100%;margin-bottom:12px">Làm Tập Tiếp Theo ▶</button>
 
             <div class="export-options">
               <div class="export-box">
@@ -564,6 +599,6 @@
   <!-- Toast Notification Container -->
   <div class="toast-stack" id="toast-stack" role="status" aria-live="polite"></div>
 
-  <script type="module" src="/app.js?v=10"></script>
+  <script type="module" src="/app.js?v=11"></script>
 </body>
 </html>
