@@ -941,6 +941,7 @@ export async function mergeFilmInBrowser({
         let sourceNode = null;
         let gainNode = null;
         let rafId = null;
+        let stopTimerId = null;
         let liveExposureGain = clipInitialGains[i] || 1.0;
         let frameTick = 0;
 
@@ -971,8 +972,10 @@ export async function mergeFilmInBrowser({
           // Clip may have no audio track; ignore safely
         }
 
-        vid.onended = () => {
+        const finishClip = () => {
+          if (stopTimerId) clearTimeout(stopTimerId);
           if (rafId) cancelAnimationFrame(rafId);
+          try { vid.pause(); } catch {}
           paintVideoFrame(vid, shot, liveExposureGain);
           try {
             sourceNode?.disconnect();
@@ -981,7 +984,9 @@ export async function mergeFilmInBrowser({
           resolve();
         };
 
+        vid.onended = finishClip;
         vid.onerror = () => {
+          if (stopTimerId) clearTimeout(stopTimerId);
           if (rafId) cancelAnimationFrame(rafId);
           reject(new Error(`Lỗi giải mã video ở cảnh ${i + 1}.`));
         };
@@ -990,6 +995,12 @@ export async function mergeFilmInBrowser({
           .play()
           .then(() => {
             drawFrame();
+            const sourceDuration = Number.isFinite(vid.duration) && vid.duration > 0 ? vid.duration : (Number(shot.duration) || 5);
+            const requestedDuration = Number(shot.duration);
+            const playbackDuration = Number.isFinite(requestedDuration) && requestedDuration > 0
+              ? Math.min(sourceDuration, requestedDuration)
+              : sourceDuration;
+            stopTimerId = setTimeout(finishClip, Math.max(0.1, playbackDuration) * 1000);
           })
           .catch((err) => reject(err));
       });
