@@ -703,10 +703,15 @@
                 <button type="button" id="btn-stop-film" class="btn btn-ghost btn-sm">Dừng</button>
                 <span class="timecode-readout" id="cinema-shot-indicator">Cảnh 0 / 0</span>
               </div>
-              <label class="checkbox-inline">
-                <input type="checkbox" id="chk-show-subtitles" checked />
-                <span>Hiện phụ đề lời thoại</span>
-              </label>
+              <div style="display:flex;align-items:center;gap:6px">
+                <label for="cinema-player-sub-mode" style="font-size:0.78rem;color:var(--text-secondary)">Phụ đề trình phát:</label>
+                <select id="cinema-player-sub-mode" class="input-select input-sm" style="width:auto;min-width:140px">
+                  <option value="none">Không phụ đề</option>
+                  <option value="vi_only">Phụ đề Tiếng Việt</option>
+                  <option value="en_only">Phụ đề Tiếng Anh</option>
+                  <option value="bilingual" selected>Song ngữ Việt – Anh</option>
+                </select>
+              </div>
             </div>
 
             <!-- Timeline Filmstrip -->
@@ -727,6 +732,7 @@
                   <select id="export-resolution" class="input-select input-sm">
                     <option value="720">HD 720p (Nhanh, nhẹ cho điện thoại)</option>
                     <option value="1080" selected>Full HD 1080p (Sắc nét tiêu chuẩn)</option>
+                    <option value="1440">2K QHD 1440p (Chỉ khi máy &amp; nguồn video hỗ trợ)</option>
                   </select>
                 </div>
                 <label class="checkbox-inline">
@@ -735,16 +741,15 @@
                 </label>
                 <div class="field-group" style="margin-top:6px">
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
-                    <label for="export-subtitle-mode">Chế độ Phụ đề Điện ảnh (Tự chạy theo đúng người đang nói)</label>
+                    <label for="export-subtitle-mode">Phụ đề Burn trực tiếp vào Video MP4</label>
                     <button type="button" id="btn-auto-translate-subs" class="btn btn-ghost btn-xs">Dịch Anh tự động</button>
                   </div>
                   <select id="export-subtitle-mode" class="input-select input-sm">
-                    <option value="bilingual" selected>Song ngữ Tiếng Việt + Tiếng Anh cùng lúc (Chuẩn Netflix)</option>
-                    <option value="vi_only">Chỉ Tiếng Việt (Tách nhịp theo người nói, tự xuống dòng)</option>
-                    <option value="en_only">Chỉ Tiếng Anh (English Subtitles)</option>
-                    <option value="none">Không đốt phụ đề vào video (Xuất hình sạch)</option>
+                    <option value="none">Không phụ đề (Xuất hình sạch 100%, giữ nguyên thoại/âm thanh)</option>
+                    <option value="vi_only" selected>Phụ đề Tiếng Việt (Khớp nhịp người nói)</option>
+                    <option value="en_only">Phụ đề Tiếng Anh (English Subtitles)</option>
+                    <option value="bilingual">Song ngữ Việt – Anh (Chuẩn Điện ảnh)</option>
                   </select>
-                  <input type="checkbox" id="chk-burn-subtitles" checked hidden />
                 </div>
                 <button type="button" id="btn-merge-movie" class="btn btn-primary full-width">
                   Ghép &amp; Tải File Phim Hoàn Chỉnh
@@ -762,9 +767,16 @@
                   <button type="button" id="btn-download-zip" class="btn btn-secondary full-width">
                     Tải Gói Cảnh Gốc + Phụ đề (.ZIP)
                   </button>
-                  <button type="button" id="btn-download-srt" class="btn btn-ghost btn-sm full-width">
-                    Chỉ tải file Phụ đề (.SRT)
-                  </button>
+                  <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                    <select id="export-srt-mode" class="input-select input-sm" style="flex:1;min-width:130px" aria-label="Ngôn ngữ file SRT tải riêng">
+                      <option value="vi_only">SRT Tiếng Việt</option>
+                      <option value="en_only">SRT Tiếng Anh</option>
+                      <option value="bilingual" selected>SRT Song ngữ Việt – Anh</option>
+                    </select>
+                    <button type="button" id="btn-download-srt" class="btn btn-ghost btn-sm" style="flex:1">
+                      Tải file Phụ đề (.SRT)
+                    </button>
+                  </div>
                 </div>
               </div>
 

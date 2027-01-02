@@ -12,6 +12,8 @@ import {
   formatVnd,
   buildSrtSubtitles,
   getActiveSubtitleCue,
+  normalizeSubtitleConfig,
+  inspectSingleClipQC,
   proxyMediaUrl,
   createStoredZipBlob,
   triggerBlobDownload,
@@ -275,6 +277,27 @@ const state = {
   pollTimer: null,
 };
 
+
+function getProjectSubtitleConfig(proj) {
+  if (!proj) return normalizeSubtitleConfig(null);
+  proj.subtitleConfig = normalizeSubtitleConfig(proj.subtitleConfig);
+  return proj.subtitleConfig;
+}
+
+function syncSubtitleControlsFromProject(proj) {
+  const cfg = getProjectSubtitleConfig(proj);
+  const pSel = document.getElementById("cinema-player-sub-mode");
+  const bSel = document.getElementById("export-subtitle-mode");
+  const sSel = document.getElementById("export-srt-mode");
+  if (pSel) pSel.value = cfg.playerMode;
+  if (bSel) bSel.value = cfg.burnMode;
+  if (sSel) sSel.value = cfg.srtMode;
+  if (cfg.playerMode === "none") {
+    const ov = document.getElementById("cinema-subtitle-overlay");
+    if (ov) ov.innerHTML = "";
+  }
+}
+
 function getActiveProject() {
   return state.projects.find((p) => p.id === state.activeProjectId) || state.projects[0];
 }
@@ -303,28 +326,66 @@ function closeModal(id) {
 
 /* ======================== API Client ======================== */
 async function apiFetch(path, options = {}) {
-  const headers = new Headers(options.headers || {});
+  const { timeoutMs = 65000, maxRetries = 2, signal: outerSignal, ...fetchOpts } = options;
+  const headers = new Headers(fetchOpts.headers || {});
   if (state.apiKey) {
     headers.set("X-Kixa-Key", state.apiKey);
   }
-  if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type")) {
+  if (fetchOpts.body && !(fetchOpts.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 
-  const resp = await fetch(path, { ...options, headers });
-  const data = await resp.json().catch(() => ({}));
-  if (!resp.ok) {
-    const msg =
-      data?.message ||
-      data?.error?.message ||
-      `Yêu cầu không thành công (HTTP ${resp.status})`;
-    const err = new Error(msg);
-    err.status = resp.status;
-    err.code = data?.code || data?.error?.code || "";
-    err.payload = data;
-    throw err;
+  let attempt = 0;
+  while (true) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(new Error("Quá thời gian kết nối máy chủ (Timeout).")), timeoutMs);
+    const onOuterAbort = () => controller.abort(outerSignal?.reason || new Error("Đã huỷ yêu cầu."));
+    if (outerSignal) {
+      if (outerSignal.aborted) {
+        clearTimeout(timer);
+        throw new Error("Đã huỷ tiến trình.");
+      }
+      outerSignal.addEventListener("abort", onOuterAbort, { once: true });
+    }
+
+    try {
+      const resp = await fetch(path, { ...fetchOpts, headers, signal: controller.signal });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        const isTransient = [429, 502, 503, 504].includes(resp.status) && data?.code !== "server_maintenance";
+        if (isTransient && attempt < maxRetries && !(fetchOpts.body instanceof FormData)) {
+          attempt += 1;
+          await new Promise((r) => setTimeout(r, 900 * attempt));
+          continue;
+        }
+        const msg =
+          data?.message ||
+          data?.error?.message ||
+          `Yêu cầu không thành công (HTTP ${resp.status})`;
+        const err = new Error(msg);
+        err.status = resp.status;
+        err.code = data?.code || data?.error?.code || "";
+        err.payload = data;
+        throw err;
+      }
+      return data;
+    } catch (err) {
+      const isAbortByUser = Boolean(outerSignal?.aborted);
+      const isNetworkOrTimeout =
+        !isAbortByUser &&
+        !err.status &&
+        (err.name === "AbortError" || err.name === "TypeError" || /timeout|network|fetch/i.test(err.message || ""));
+      if (isNetworkOrTimeout && attempt < maxRetries && !(fetchOpts.body instanceof FormData)) {
+        attempt += 1;
+        await new Promise((r) => setTimeout(r, 1000 * attempt));
+        continue;
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+      if (outerSignal) outerSignal.removeEventListener("abort", onOuterAbort);
+    }
   }
-  return data;
 }
 
 function sanitizeUploadFilename(name = "asset.jpg", fallbackExt = "jpg") {
@@ -1166,6 +1227,7 @@ function renderStoryboard() {
 
 function renderCinemaTab() {
   const proj = getActiveProject();
+  syncSubtitleControlsFromProject(proj);
   const readyShots = (proj.shots || []).filter((s) => Boolean(s.videoUrl));
   const emptyEl = document.getElementById("cinema-empty-state");
   const player = document.getElementById("cinema-player");
@@ -1680,7 +1742,12 @@ async function submitSingleShotGeneration(shot, allowFailover = true) {
       resolveHttpsUrl: resolveHttpsUrlSync,
     });
 
-    const headers = { "Idempotency-Key": uid("shot") };
+    if (!shot.pendingIdempotencyKey) {
+      shot.pendingIdempotencyKey = uid("idem");
+      shot.submittedAt = Date.now();
+      scheduleSave(false);
+    }
+    const headers = { "Idempotency-Key": shot.pendingIdempotencyKey };
     if (shot.estimatedCost) {
       headers["X-Expected-Price"] = String(shot.estimatedCost);
     }
@@ -1692,6 +1759,8 @@ async function submitSingleShotGeneration(shot, allowFailover = true) {
     });
 
     shot.generationId = gen.id;
+    shot.pendingIdempotencyKey = "";
+    shot.submittedAt = Date.now();
     shot.generationCode = gen.code || gen.id;
     shot.status = gen.status || "queued";
     shot.progress = gen.progress || 8;
@@ -1725,6 +1794,7 @@ async function submitSingleShotGeneration(shot, allowFailover = true) {
     }
 
     shot.status = "failed";
+    shot.pendingIdempotencyKey = "";
     shot.errorMsg = err.message;
     scheduleSave(false);
     renderStoryboard();
@@ -1757,7 +1827,13 @@ async function pollRunningGenerations() {
   await Promise.all(
     activeShots.map(async (shot) => {
       try {
-        const res = await apiFetch(`/api/kixa/generations/${encodeURIComponent(shot.generationId)}`);
+        if (shot.submittedAt && Date.now() - shot.submittedAt > 20 * 60 * 1000) {
+          shot.status = "failed";
+          shot.errorMsg = "Quá thời gian xử lý 20 phút trên máy chủ (Timeout). Có thể thử lại với máy chủ dự phòng.";
+          changed = true;
+          return;
+        }
+        const res = await apiFetch(`/api/kixa/generations/${encodeURIComponent(shot.generationId)}`, { timeoutMs: 25000, maxRetries: 1 });
         shot.status = res.status;
         shot.progress = res.progress ?? shot.progress;
         if (res.status === "succeeded") {
@@ -3150,7 +3226,11 @@ function bindEvents() {
 
   player.addEventListener("timeupdate", updateLiveCinemaSubtitleOverlay);
   player.addEventListener("loadedmetadata", updateLiveCinemaSubtitleOverlay);
-  document.getElementById("export-subtitle-mode")?.addEventListener("change", updateLiveCinemaSubtitleOverlay);
+  document.getElementById("export-subtitle-mode")?.addEventListener("change", (e) => {
+    const proj = getActiveProject();
+    getProjectSubtitleConfig(proj).burnMode = e.target.value;
+    scheduleSave(false);
+  });
   document.getElementById("btn-auto-translate-subs")?.addEventListener("click", async () => {
     if (!hasEffectiveApiKey()) {
       openModal("modal-wallet");
@@ -3189,7 +3269,20 @@ function bindEvents() {
     player.currentTime = 0;
   });
 
-  document.getElementById("chk-show-subtitles").addEventListener("change", renderCinemaTab);
+  document.getElementById("cinema-player-sub-mode")?.addEventListener("change", async (e) => {
+    const proj = getActiveProject();
+    getProjectSubtitleConfig(proj).playerMode = e.target.value;
+    scheduleSave(false);
+    if ((e.target.value === "bilingual" || e.target.value === "en_only") && hasEffectiveApiKey()) {
+      await ensureProjectEnglishSubtitles(proj, { force: false, silent: true });
+    }
+    updateLiveCinemaSubtitleOverlay();
+  });
+  document.getElementById("export-srt-mode")?.addEventListener("change", (e) => {
+    const proj = getActiveProject();
+    getProjectSubtitleConfig(proj).srtMode = e.target.value;
+    scheduleSave(false);
+  });
 
   document.getElementById("cinema-timeline-strip").addEventListener("click", (e) => {
     const clip = e.target.closest("[data-ready-idx]");
@@ -3209,18 +3302,19 @@ function bindEvents() {
     btn.disabled = true;
     wrap.classList.remove("hidden");
     try {
-      const subMode = document.getElementById("export-subtitle-mode")?.value || "bilingual";
-      if ((subMode === "bilingual" || subMode === "en_only") && hasEffectiveApiKey()) {
+      const subCfg = getProjectSubtitleConfig(proj);
+      const burnMode = subCfg.burnMode;
+      if ((burnMode === "bilingual" || burnMode === "en_only") && hasEffectiveApiKey()) {
         bar.style.width = "4%";
         txt.textContent = "Đang chuẩn bị & đồng bộ phụ đề Song ngữ Việt – Anh...";
         await ensureProjectEnglishSubtitles(proj, { force: false, silent: true });
       }
-      const { blob, extension } = await mergeFilmInBrowser({
+      const { blob, extension, qcSummary } = await mergeFilmInBrowser({
         shots: proj.shots,
         project: proj,
         targetShortEdge: Number(document.getElementById("export-resolution").value) || 1080,
-        burnSubtitles: subMode !== "none",
-        subtitleMode: subMode,
+        burnSubtitles: burnMode !== "none",
+        subtitleMode: burnMode,
         masterClarity: document.getElementById("chk-master-clarity")?.checked !== false,
         apiKey: state.apiKey,
         onProgress: (pct, caption) => {
@@ -3230,7 +3324,8 @@ function bindEvents() {
       });
       const safeName = (proj.title || "Phim_Ngan_AI").replace(/\s+/g, "_");
       triggerBlobDownload(blob, `${safeName}_Full.${extension}`);
-      showToast(`Đã xuất file phim hoàn chỉnh (.${extension})!`, "success");
+      const qcWarnCount = qcSummary?.warnings?.length || 0;
+      showToast(`Đã xuất & kiểm định thành công file phim (.${extension})${qcWarnCount ? ` (${qcWarnCount} lưu ý QC)` : ""}!`, "success");
     } catch (err) {
       showToast(err.message, "error");
     } finally {
@@ -3241,11 +3336,11 @@ function bindEvents() {
 
   document.getElementById("btn-download-srt").addEventListener("click", async () => {
     const proj = getActiveProject();
-    const subMode = document.getElementById("export-subtitle-mode")?.value || "bilingual";
-    if ((subMode === "bilingual" || subMode === "en_only") && hasEffectiveApiKey()) {
+    const srtMode = getProjectSubtitleConfig(proj).srtMode || "bilingual";
+    if ((srtMode === "bilingual" || srtMode === "en_only") && hasEffectiveApiKey()) {
       await ensureProjectEnglishSubtitles(proj, { force: false, silent: true });
     }
-    const srt = buildSrtSubtitles(proj.shots || [], subMode === "none" ? "bilingual" : subMode);
+    const srt = buildSrtSubtitles(proj.shots || [], srtMode);
     if (!srt.trim()) {
       showToast("Chưa có cảnh nào có lời thoại để xuất file phụ đề .SRT.", "info");
       return;
@@ -3972,23 +4067,22 @@ const LOCATION_TEMPLATES = {
 function updateLiveCinemaSubtitleOverlay() {
   const overlay = document.getElementById("cinema-subtitle-overlay");
   const player = document.getElementById("cinema-player");
-  const showSubs = document.getElementById("chk-show-subtitles")?.checked;
   if (!overlay || !player) return;
-  if (!showSubs) {
+  const proj = getActiveProject();
+  const subMode = getProjectSubtitleConfig(proj).playerMode;
+  if (!subMode || subMode === "none") {
     overlay.innerHTML = "";
     return;
   }
-  const proj = getActiveProject();
   const readyShots = (proj.shots || []).filter((s) => Boolean(s.videoUrl));
   const currentShot = readyShots[state.cinemaCurrentIndex];
   if (!currentShot || (!currentShot.dialogue && !currentShot.dialogueEn)) {
     overlay.innerHTML = "";
     return;
   }
-  const subMode = document.getElementById("export-subtitle-mode")?.value || "bilingual";
   const dur = Number.isFinite(player.duration) && player.duration > 0 ? player.duration : Number(currentShot.duration) || 6;
   const cue = getActiveSubtitleCue(currentShot, player.currentTime || 0, dur);
-  if (!cue || subMode === "none") {
+  if (!cue) {
     overlay.innerHTML = "";
     return;
   }
@@ -4418,7 +4512,14 @@ async function initStudio() {
 
   state.projects.forEach((pr) => {
     if (pr.visualStyle === LEGACY_GRAIN_STYLE) pr.visualStyle = DEFAULT_4K_VISUAL_STYLE;
-    (pr.shots || []).forEach((sh) => { delete sh._enhancing; delete sh._enhancePromise; });
+    pr.subtitleConfig = normalizeSubtitleConfig(pr.subtitleConfig);
+    (pr.shots || []).forEach((sh) => {
+      delete sh._enhancing;
+      delete sh._enhancePromise;
+      if (sh.status === "queued" && !sh.generationId) {
+        sh.status = "idle";
+      }
+    });
   });
   bindEvents();
   renderAll();

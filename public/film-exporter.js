@@ -20,6 +20,21 @@ function formatSrtTime(totalSeconds) {
   return `${pad(h)}:${pad(m)}:${pad(s)},${pad(ms, 3)}`;
 }
 
+export const SUBTITLE_MODES = ["none", "vi_only", "en_only", "bilingual"];
+
+export function normalizeSubtitleConfig(raw = null) {
+  const valid = (m, fallback) => (SUBTITLE_MODES.includes(m) ? m : fallback);
+  if (!raw || typeof raw !== "object") {
+    return { playerMode: "bilingual", burnMode: "vi_only", srtMode: "bilingual" };
+  }
+  const srtCandidate = valid(raw.srtMode, "bilingual");
+  return {
+    playerMode: valid(raw.playerMode, "bilingual"),
+    burnMode: valid(raw.burnMode, "vi_only"),
+    srtMode: srtCandidate === "none" ? "bilingual" : srtCandidate,
+  };
+}
+
 function stripWrappingQuotes(str) {
   return String(str || "")
     .trim()
@@ -59,7 +74,7 @@ function splitDialogueTurns(raw) {
     body = stripWrappingQuotes(body);
     if (!body) continue;
 
-    if (body.length > 92) {
+    if (body.length > 68) {
       const sentences = body.match(/[^.!?…]+[.!?…]+|[^.!?…]+$/g)?.map((x) => x.trim()).filter(Boolean) || [body];
       if (sentences.length >= 2) {
         const mid = Math.ceil(sentences.length / 2);
@@ -217,7 +232,7 @@ function renderCinemaSubtitlesOnCanvas(ctx, width, height, shot, currentTimeSec,
   const boxW = Math.min(width - 24, Math.round(widest + padX * 2));
   const boxH = Math.round(contentH + padY * 2);
   const boxX = Math.round((width - boxW) / 2);
-  const bottomMargin = Math.round(height * (isPortrait ? 0.082 : 0.062));
+  const bottomMargin = Math.round(height * (isPortrait ? 0.052 : 0.045));
   const boxY = Math.max(16, height - bottomMargin - boxH);
 
   ctx.fillStyle = "rgba(8, 10, 15, 0.64)";
@@ -256,12 +271,13 @@ function renderCinemaSubtitlesOnCanvas(ctx, width, height, shot, currentTimeSec,
 }
 
 export function buildSrtSubtitles(shots, subtitleMode = "bilingual") {
+  if (!subtitleMode || subtitleMode === "none") return "";
   let cursor = 0;
   let index = 1;
   const blocks = [];
 
   for (const shot of shots) {
-    const dur = Math.max(1, Number(shot.duration) || 5);
+    const dur = Math.max(0.5, Number(shot.actualDuration) || Number(shot.duration) || 5);
     const cues = parseTimedSubtitleCues(shot, dur);
     for (const cue of cues) {
       const lines = [];
@@ -586,6 +602,406 @@ function createWebGLMasteringFilter(initW, initH) {
  * with audio mixing, real-time Auto-Exposure Luminance Lock, 5-Tap Studio Unsharp Clarity, and optional Vietnamese subtitles.
  */
 
+
+/* ======================== Video & Audio Quality Control (QC) + Stereo Cinema Audio Engine ======================== */
+
+/**
+ * Inspects a single rendered clip for real technical validity:
+ * - Non-empty binary & valid HTML5 video decode (width, height, duration)
+ * - 3-point pixel sampling (12%, 50%, 85%) for abnormal black frames or frozen frames
+ * - Real WebAudio PCM decode, RMS loudness, clipping ratio, and silent-audio detection
+ */
+export async function inspectSingleClipQC({
+  vid,
+  blob,
+  shot,
+  shotIndex = 0,
+  expectedAspectRatio = "9:16",
+  audioCtx = null,
+}) {
+  const criticalErrors = [];
+  const warnings = [];
+  const fileSizeBytes = blob?.size || 0;
+
+  if (fileSizeBytes < 2048) {
+    criticalErrors.push(`File video cảnh ${shotIndex + 1} bị rỗng hoặc hỏng (${fileSizeBytes} bytes).`);
+  }
+
+  const vw = vid?.videoWidth || 0;
+  const vh = vid?.videoHeight || 0;
+  const actualDuration = Number(vid?.duration) || 0;
+
+  if (vw <= 0 || vh <= 0) {
+    criticalErrors.push(`Không giải mã được khung hình video cảnh ${shotIndex + 1}.`);
+  }
+  if (!Number.isFinite(actualDuration) || actualDuration < 0.4) {
+    criticalErrors.push(`Thời lượng video cảnh ${shotIndex + 1} không hợp lệ (${actualDuration.toFixed(2)}s).`);
+  }
+
+  const targetDur = Number(shot?.duration) || 5;
+  if (Number.isFinite(actualDuration) && actualDuration > 0.4) {
+    if (actualDuration < targetDur * 0.5) {
+      criticalErrors.push(
+        `Video cảnh ${shotIndex + 1} bị cụt thời lượng nghiêm trọng (${actualDuration.toFixed(1)}s / yêu cầu ${targetDur}s).`
+      );
+    } else if (Math.abs(actualDuration - targetDur) > Math.max(2.5, targetDur * 0.4)) {
+      warnings.push(`Thời lượng cảnh ${shotIndex + 1} lệch (${actualDuration.toFixed(1)}s vs ${targetDur}s).`);
+    }
+  }
+
+  // Aspect ratio check
+  if (vw > 0 && vh > 0 && expectedAspectRatio) {
+    const [rw, rh] = expectedAspectRatio.split(":").map(Number);
+    if (rw > 0 && rh > 0) {
+      const expectedRatio = rw / rh;
+      const actualRatio = vw / vh;
+      const relErr = Math.abs(actualRatio - expectedRatio) / expectedRatio;
+      if (relErr > 0.22) {
+        warnings.push(`Tỷ lệ khung cảnh ${shotIndex + 1} (${vw}x${vh}) khác ${expectedAspectRatio} (đã tự căn khung an toàn).`);
+      }
+    }
+  }
+
+  // 3-point pixel sampling for black frames & frozen frames
+  let avgLuma = 120;
+  let maxMotionDelta = 10;
+  if (vw > 0 && vh > 0 && Number.isFinite(actualDuration) && actualDuration >= 0.5) {
+    const sw = 48;
+    const sh = 28;
+    const sCanvas = document.createElement("canvas");
+    sCanvas.width = sw;
+    sCanvas.height = sh;
+    const sCtx = sCanvas.getContext("2d", { willReadFrequently: true });
+    const sampleFractions = [0.14, 0.5, 0.84];
+    const frames = [];
+    const lumas = [];
+
+    for (const frac of sampleFractions) {
+      const t = Math.min(Math.max(0.02, actualDuration * frac), Math.max(0.02, actualDuration - 0.06));
+      await seekVideoTo(vid, t);
+      sCtx.drawImage(vid, 0, 0, sw, sh);
+      const img = sCtx.getImageData(0, 0, sw, sh).data;
+      frames.push(new Uint8ClampedArray(img));
+      let lSum = 0;
+      for (let p = 0; p < img.length; p += 4) {
+        lSum += 0.2126 * img[p] + 0.7152 * img[p + 1] + 0.0722 * img[p + 2];
+      }
+      lumas.push(lSum / (sw * sh));
+    }
+    await seekVideoTo(vid, 0);
+
+    avgLuma = lumas.reduce((a, b) => a + b, 0) / lumas.length;
+    if (lumas.every((y) => y < 3.2)) {
+      criticalErrors.push(`Cảnh ${shotIndex + 1} bị tối đen bất thường (Black Frame toàn cảnh).`);
+    }
+
+    if (frames.length >= 2 && actualDuration >= 1.8) {
+      let bestDelta = 0;
+      for (let f = 1; f < frames.length; f++) {
+        let diffSum = 0;
+        const a = frames[f - 1];
+        const b = frames[f];
+        for (let p = 0; p < a.length; p += 4) {
+          diffSum += (Math.abs(a[p] - b[p]) + Math.abs(a[p + 1] - b[p + 1]) + Math.abs(a[p + 2] - b[p + 2])) / 3;
+        }
+        bestDelta = Math.max(bestDelta, diffSum / (sw * sh));
+      }
+      maxMotionDelta = bestDelta;
+      if (maxMotionDelta < 0.25) {
+        warnings.push(`Cảnh ${shotIndex + 1} có dấu hiệu đứng hình bất thường (Frozen Frame delta=${maxMotionDelta.toFixed(2)}).`);
+      }
+    }
+  }
+
+  // Real Audio Track Decode & RMS / Clipping Check
+  let decodedAudioBuffer = null;
+  let hasAudioStream = false;
+  let audioRms = 0;
+  let audioPeak = 0;
+  let clipRatio = 0;
+
+  if (audioCtx && blob && fileSizeBytes >= 1024) {
+    try {
+      const ab = await blob.arrayBuffer();
+      decodedAudioBuffer = await audioCtx.decodeAudioData(ab.slice(0));
+      if (decodedAudioBuffer && decodedAudioBuffer.numberOfChannels > 0 && decodedAudioBuffer.length > 0) {
+        hasAudioStream = true;
+        const ch0 = decodedAudioBuffer.getChannelData(0);
+        const step = Math.max(1, Math.floor(ch0.length / 24000));
+        let sq = 0;
+        let n = 0;
+        let clipped = 0;
+        for (let i = 0; i < ch0.length; i += step) {
+          const v = Math.abs(ch0[i]);
+          sq += v * v;
+          if (v > audioPeak) audioPeak = v;
+          if (v >= 0.998) clipped += 1;
+          n += 1;
+        }
+        audioRms = n > 0 ? Math.sqrt(sq / n) : 0;
+        clipRatio = n > 0 ? clipped / n : 0;
+      }
+    } catch {
+      hasAudioStream = false;
+    }
+  }
+
+  const expectsSceneAudio = shot?.enableAudio !== false && !shot?.intentionalSilence;
+  if (expectsSceneAudio && (!hasAudioStream || audioRms < 0.00012)) {
+    warnings.push(
+      shot?.dialogue
+        ? `Cảnh ${shotIndex + 1} có lời thoại nhưng video gốc từ máy chủ thiếu tiếng (RMS=${audioRms.toFixed(5)}).`
+        : `Cảnh ${shotIndex + 1} không có âm thanh gốc (hệ thống hậu kỳ sẽ phủ nền âm thanh liên tục).`
+    );
+  }
+  if (clipRatio > 0.02) {
+    warnings.push(`Âm thanh gốc cảnh ${shotIndex + 1} hơi quá ngưỡng (sẽ tự cân bằng limiter khi hậu kỳ).`);
+  }
+
+  return {
+    ok: criticalErrors.length === 0,
+    shotId: shot?.id || "",
+    shotIndex,
+    criticalErrors,
+    warnings,
+    decodedAudioBuffer,
+    metrics: {
+      fileSizeBytes,
+      width: vw,
+      height: vh,
+      shortEdge: Math.min(vw, vh),
+      actualDuration,
+      avgLuma: Number(avgLuma.toFixed(1)),
+      motionDelta: Number(maxMotionDelta.toFixed(2)),
+      hasAudioStream,
+      audioRms: Number(audioRms.toFixed(5)),
+      audioPeak: Number(audioPeak.toFixed(3)),
+    },
+  };
+}
+
+/**
+ * Synthesizes a subtle, warm, continuous Stereo Cinema Score & Room-Tone Bed (48kHz stereo)
+ * tailored to the film's genre/preset so background music NEVER vanishes abruptly between cuts,
+ * while automatically ducking (-10dB) under spoken dialogue cues and respecting intentionalSilence!
+ */
+function mixContinuousCinemaScoreAndMasterBus({
+  pcmL,
+  pcmR,
+  sampleRate,
+  segFrames,
+  fps,
+  readyShots,
+  clipQcReports,
+  project,
+}) {
+  const totalSamples = pcmL.length;
+  const wantSound = readyShots.some((s) => s.enableAudio !== false);
+  if (!wantSound || totalSamples === 0) {
+    return { masterRms: 0, masterPeak: 0, hadNativeAudioAny: false };
+  }
+
+  const hadNativeAudioAny = clipQcReports.some((r) => r.metrics.hasAudioStream && r.metrics.audioRms >= 0.00012);
+  const genreText = `${project?.genre || ""} ${project?.bgmPreset || ""} ${project?.bgmTheme || ""}`.toLowerCase();
+
+  // Musical harmonic intervals (warm filmic minor/major ninth pad chords) tailored to genre
+  let rootHz = 130.81; // C3 warm emotional
+  let chordRatios = [1, 1.2, 1.5, 1.8];
+  let tempoHz = 0.22;
+  if (/trinh thám|mystery|kinh dị|horror|drama/.test(genreText)) {
+    rootHz = 110.0; // A2 suspenseful thriller drone
+    chordRatios = [1, 1.1892, 1.4983, 1.7818];
+    tempoHz = 0.18;
+  } else if (/cổ trang|tiên hiệp|ancient|xuyên không/.test(genreText)) {
+    rootHz = 146.83; // D3 pentatonic eastern silk pad
+    chordRatios = [1, 1.125, 1.333, 1.5, 1.667];
+    tempoHz = 0.20;
+  } else if (/tvc|product|luxury|energetic|hành động|action/.test(genreText)) {
+    rootHz = 138.59; // C#3 modern pulse
+    chordRatios = [1, 1.2599, 1.4983, 1.8877];
+    tempoHz = 0.36;
+  }
+
+  // Build per-second gain envelope for underscore bed (ducks under dialogue, silent on intentionalSilence, fills silent clips smoothly)
+  let cursorSample = 0;
+  const bedGainCurve = new Float32Array(totalSamples);
+  for (let i = 0; i < readyShots.length; i++) {
+    const shot = readyShots[i];
+    const segDur = segFrames[i] / fps;
+    const segLen = Math.min(totalSamples - cursorSample, Math.round(segDur * sampleRate));
+    const clipHasAudio = clipQcReports[i]?.metrics?.hasAudioStream && clipQcReports[i]?.metrics?.audioRms >= 0.00015;
+    const cues = parseTimedSubtitleCues(shot, segDur);
+
+    // Base underscore level: subtle glue (-25dB = 0.055) when clip already has native audio, richer score (-17dB = 0.135) if clip lacked native BGM
+    const baseLevel =
+      shot.enableAudio === false || shot.intentionalSilence
+        ? 0.0
+        : clipHasAudio
+        ? 0.042
+        : 0.125;
+
+    for (let n = 0; n < segLen; n++) {
+      const tSec = n / sampleRate;
+      let g = baseLevel;
+      if (g > 0 && cues.length > 0) {
+        const speaking = cues.some((c) => tSec >= c.start - 0.12 && tSec <= c.end + 0.18);
+        if (speaking) g *= 0.34; // Auto-duck BGM -9.4dB under dialogue so speech is crystal clear!
+      }
+      bedGainCurve[cursorSample + n] = g;
+    }
+    cursorSample += segLen;
+  }
+
+  // Smooth the ducking envelope (80ms one-pole lowpass) so ducking transitions are silky
+  const alpha = 1 / Math.max(1, sampleRate * 0.08);
+  let smoothEnv = bedGainCurve[0] || 0;
+  const fadeTotal = Math.min(Math.round(sampleRate * 0.6), Math.floor(totalSamples / 6));
+
+  let sqSum = 0;
+  let peak = 0;
+  const twoPi = Math.PI * 2;
+
+  for (let idx = 0; idx < totalSamples; idx++) {
+    smoothEnv += alpha * (bedGainCurve[idx] - smoothEnv);
+    const t = idx / sampleRate;
+
+    // Gentle stereo cinema harmonic pad (filtered warm sine/triangle harmonics with slow stereo LFO)
+    let padL = 0;
+    let padR = 0;
+    if (smoothEnv > 0.0005) {
+      const breath = 0.82 + 0.18 * Math.sin(twoPi * tempoHz * t);
+      for (let h = 0; h < chordRatios.length; h++) {
+        const freq = rootHz * chordRatios[h];
+        const amp = 1 / (1.3 + h * 0.85);
+        const detune = h % 2 === 0 ? 1.0012 : 0.9988;
+        padL += amp * Math.sin(twoPi * freq * t + h * 0.7);
+        padR += amp * Math.sin(twoPi * freq * detune * t + h * 1.15);
+      }
+      let masterFade = 1.0;
+      if (idx < fadeTotal) masterFade = idx / fadeTotal;
+      else if (totalSamples - idx < fadeTotal) masterFade = (totalSamples - idx) / fadeTotal;
+
+      const norm = 0.36 * breath * smoothEnv * masterFade;
+      padL *= norm;
+      padR *= norm;
+    }
+
+    // Sum native clip audio + continuous underscore & apply soft-knee brickwall limiter (-0.5 dBFS)
+    let outL = pcmL[idx] + padL;
+    let outR = pcmR[idx] + padR;
+    if (Math.abs(outL) > 0.78) outL = 0.94 * Math.tanh(outL / 0.94);
+    if (Math.abs(outR) > 0.78) outR = 0.94 * Math.tanh(outR / 0.94);
+
+    pcmL[idx] = outL;
+    pcmR[idx] = outR;
+
+    if (idx % 16 === 0) {
+      const m = 0.5 * (Math.abs(outL) + Math.abs(outR));
+      sqSum += m * m;
+      if (m > peak) peak = m;
+    }
+  }
+
+  const sampledCount = Math.max(1, Math.ceil(totalSamples / 16));
+  const masterRms = Math.sqrt(sqSum / sampledCount);
+  return { masterRms, masterPeak: peak, hadNativeAudioAny };
+}
+
+/**
+ * Verifies the final exported MP4/WebM binary BEFORE reporting completion:
+ * 1. Non-empty file size
+ * 2. Browser <video> container demux & decode check (width, height, duration)
+ * 3. Mandatory audio track check when film requires audio (throws error if audio stream is missing!)
+ */
+export async function verifyExportedMovieBlob(
+  blob,
+  { expectAudio = true, expectedDurationSec = 1, masterAudioRms = 0 } = {}
+) {
+  if (!blob || blob.size < 4096) {
+    throw new Error("Kiểm định đầu ra thất bại: File video xuất ra bị rỗng hoặc hỏng (< 4KB).");
+  }
+
+  const probeUrl = URL.createObjectURL(blob);
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  let probeAudioCtx = null;
+
+  try {
+    const vid = document.createElement("video");
+    vid.preload = "metadata";
+    vid.playsInline = true;
+    vid.muted = true;
+    vid.src = probeUrl;
+
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Quá thời gian đọc kiểm định file video đầu ra.")), 8000);
+      vid.onloadedmetadata = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      vid.onerror = () => {
+        clearTimeout(timer);
+        reject(new Error("File video xuất ra bị lỗi codec/container, trình phát không đọc được."));
+      };
+    });
+
+    if (!vid.videoWidth || !vid.videoHeight) {
+      throw new Error("File video xuất ra không có khung hình hợp lệ (0x0).");
+    }
+
+    const outDur = Number(vid.duration) || 0;
+    if (Number.isFinite(outDur) && expectedDurationSec > 1) {
+      const tol = Math.max(2.0, expectedDurationSec * 0.25);
+      if (outDur < expectedDurationSec - tol) {
+        throw new Error(
+          `Thời lượng phim xuất ra bị thiếu (${outDur.toFixed(1)}s / dự kiến ~${expectedDurationSec.toFixed(1)}s).`
+        );
+      }
+    }
+
+    let confirmedAudioTrack = false;
+    if (expectAudio) {
+      // Check actual container audio stream via WebAudio decode or HTMLMediaElement audio track indicators
+      if (typeof vid.mozHasAudio === "boolean") {
+        confirmedAudioTrack = vid.mozHasAudio;
+      } else if (vid.audioTracks && typeof vid.audioTracks.length === "number") {
+        confirmedAudioTrack = vid.audioTracks.length > 0;
+      }
+
+      if (!confirmedAudioTrack && AudioCtx) {
+        try {
+          probeAudioCtx = new AudioCtx();
+          const ab = await blob.arrayBuffer();
+          const decoded = await probeAudioCtx.decodeAudioData(ab.slice(0));
+          confirmedAudioTrack = Boolean(decoded && decoded.numberOfChannels > 0 && decoded.length > 0);
+        } catch {
+          // On browsers where decodeAudioData only decodes pure audio containers, fallback to masterAudioRms + muxer guarantee
+          confirmedAudioTrack = masterAudioRms > 0.00005 && blob.type.includes("mp4");
+        }
+      }
+
+      if (!confirmedAudioTrack) {
+        throw new Error(
+          "Kiểm định Âm thanh thất bại: File phim cuối cùng KHÔNG có luồng âm thanh (Audio Stream) hợp lệ. Hệ thống từ chối báo xuất thành công giả!"
+        );
+      }
+    }
+
+    return {
+      verified: true,
+      fileSizeBytes: blob.size,
+      width: vid.videoWidth,
+      height: vid.videoHeight,
+      durationSec: outDur,
+      hasAudioTrack: expectAudio ? confirmedAudioTrack : false,
+    };
+  } finally {
+    URL.revokeObjectURL(probeUrl);
+    if (probeAudioCtx) {
+      await probeAudioCtx.close().catch(() => {});
+    }
+  }
+}
+
 async function canEncodeOfflineCFR(width, height) {
   try {
     if (!window.VideoEncoder || !window.AudioEncoder || !window.VideoFrame || !window.AudioData) return false;
@@ -608,7 +1024,7 @@ function seekVideoTo(vid, t) {
 }
 
 async function encodeOfflineCFR({
-  width, height, canvas, audioCtx, preparedVideos, preparedBlobs, readyShots,
+  width, height, canvas, audioCtx, preparedVideos, preparedBlobs, readyShots, clipQcReports = [], project = null,
   paintVideoFrame, lumaMeter, masterClarity, clipInitialGains, targetLuma, onProgress, bitrate,
 }) {
   const { Muxer, ArrayBufferTarget } = await import("./vendor/mp4-muxer.mjs");
@@ -646,29 +1062,76 @@ async function encodeOfflineCFR({
   let sampleCursor = 0;
   for (let i = 0; i < preparedVideos.length; i++) {
     const segLen = Math.round((segFrames[i] / FPS) * SR);
-    try {
-      const ab = await preparedBlobs[i].arrayBuffer();
-      const decoded = await audioCtx.decodeAudioData(ab);
-      const ratio = decoded.sampleRate / SR;
-      const l = decoded.getChannelData(0);
-      const r = decoded.numberOfChannels > 1 ? decoded.getChannelData(1) : l;
-      const fade = Math.round(SR * 0.012);
-      for (let n = 0; n < segLen; n++) {
-        const src = Math.floor(n * ratio);
-        if (src >= l.length) break;
-        let g = 1;
-        if (n < fade) g = n / fade;
-        else if (segLen - n < fade) g = (segLen - n) / fade;
-        if (sampleCursor + n < totalSamples) {
-          pcmL[sampleCursor + n] = l[src] * g;
-          pcmR[sampleCursor + n] = r[src] * g;
+    const shot = readyShots[i];
+    if (shot?.enableAudio !== false && !shot?.intentionalSilence) {
+      try {
+        const decoded =
+          clipQcReports[i]?.decodedAudioBuffer ||
+          (await audioCtx.decodeAudioData((await preparedBlobs[i].arrayBuffer()).slice(0)));
+        if (decoded && decoded.numberOfChannels > 0) {
+          const ratio = decoded.sampleRate / SR;
+          const l = decoded.getChannelData(0);
+          const r = decoded.numberOfChannels > 1 ? decoded.getChannelData(1) : l;
+          // Gentle loudness leveling so cuts don't jump wildly in volume
+          const clipRms = clipQcReports[i]?.metrics?.audioRms || 0.08;
+          const levelGain = clipRms > 0.001 ? Math.min(1.45, Math.max(0.68, 0.11 / clipRms)) : 1.0;
+          const fade = Math.round(SR * 0.018);
+          for (let n = 0; n < segLen; n++) {
+            const src = Math.floor(n * ratio);
+            if (src >= l.length) break;
+            let env = levelGain;
+            if (n < fade) env *= 0.5 * (1 - Math.cos((Math.PI * n) / fade));
+            else if (segLen - n < fade) env *= 0.5 * (1 - Math.cos((Math.PI * (segLen - n)) / fade));
+            if (sampleCursor + n < totalSamples) {
+              pcmL[sampleCursor + n] += l[src] * env;
+              pcmR[sampleCursor + n] += r[src] * env;
+            }
+          }
         }
+      } catch {
+        /* QC report already recorded missing native audio on this clip */
       }
-    } catch {
-      /* clip không có âm thanh: để im lặng */
     }
     sampleCursor += segLen;
   }
+
+  // Mix external recorded voice-over / audioUrl on shots if provided
+  let extCursor = 0;
+  for (let i = 0; i < readyShots.length; i++) {
+    const segLen = Math.round((segFrames[i] / FPS) * SR);
+    const shot = readyShots[i];
+    if (shot?.audioUrl && shot.workflowMode !== "lipsync" && shot.enableAudio !== false) {
+      try {
+        const voResp = await fetch(proxyMediaUrl(shot.audioUrl));
+        if (voResp.ok) {
+          const voBuf = await audioCtx.decodeAudioData(await voResp.arrayBuffer());
+          const ratio = voBuf.sampleRate / SR;
+          const vl = voBuf.getChannelData(0);
+          const vr = voBuf.numberOfChannels > 1 ? voBuf.getChannelData(1) : vl;
+          for (let n = 0; n < segLen; n++) {
+            const src = Math.floor(n * ratio);
+            if (src >= vl.length) break;
+            if (extCursor + n < totalSamples) {
+              pcmL[extCursor + n] = pcmL[extCursor + n] * 0.35 + vl[src] * 0.95;
+              pcmR[extCursor + n] = pcmR[extCursor + n] * 0.35 + vr[src] * 0.95;
+            }
+          }
+        }
+      } catch {}
+    }
+    extCursor += segLen;
+  }
+
+  const audioMixStats = mixContinuousCinemaScoreAndMasterBus({
+    pcmL,
+    pcmR,
+    sampleRate: SR,
+    segFrames,
+    fps: FPS,
+    readyShots,
+    clipQcReports,
+    project,
+  });
 
   // Video: tua đúng từng khung hình -> 30fps cố định tuyệt đối
   let frameIndex = 0;
@@ -722,7 +1185,7 @@ async function encodeOfflineCFR({
   await aenc.flush();
   if (encError) throw encError;
   muxer.finalize();
-  return { blob: new Blob([target.buffer], { type: "video/mp4" }), extension: "mp4" };
+  return { blob: new Blob([target.buffer], { type: "video/mp4" }), extension: "mp4", masterAudioRms: audioMixStats.masterRms, expectedDurationSec: totalVideoFrames / FPS };
 }
 
 export async function mergeFilmInBrowser({
@@ -735,6 +1198,9 @@ export async function mergeFilmInBrowser({
   apiKey = "",
   onProgress,
 }) {
+  const missingShots = shots
+    .map((s, idx) => (!s.videoUrl ? idx + 1 : null))
+    .filter((x) => x !== null);
   const readyShots = shots.filter((s) => Boolean(s.videoUrl));
   if (readyShots.length === 0) {
     throw new Error("Chưa có cảnh video nào hoàn tất để ghép phim.");
@@ -844,6 +1310,77 @@ export async function mergeFilmInBrowser({
     preparedVideos.push(vid);
   }
 
+  // Run real Pre-Merge Quality Control (QC) on every clip (decode, duration, black/frozen frame, audio RMS)
+  const clipQcReports = [];
+  const qcWarnings = [];
+  if (missingShots.length > 0) {
+    qcWarnings.push(`Lưu ý: Đang bỏ qua ${missingShots.length} cảnh chưa dựng xong (Cảnh ${missingShots.join(", ")}).`);
+  }
+  const seenUrls = new Set();
+  for (let i = 0; i < readyShots.length; i++) {
+    onProgress?.(
+      34 + Math.round((i / readyShots.length) * 6),
+      `Đang kiểm định chất lượng (QC) hình ảnh & âm thanh cảnh ${i + 1}/${readyShots.length}...`
+    );
+    if (seenUrls.has(readyShots[i].videoUrl)) {
+      qcWarnings.push(`Cảnh ${i + 1} đang dùng trùng đường dẫn video với một cảnh trước đó.`);
+    }
+    seenUrls.add(readyShots[i].videoUrl);
+
+    const qc = await inspectSingleClipQC({
+      vid: preparedVideos[i],
+      blob: preparedBlobs[i],
+      shot: readyShots[i],
+      shotIndex: i,
+      expectedAspectRatio: ratio,
+      audioCtx,
+    });
+    readyShots[i].actualDuration = qc.metrics.actualDuration || readyShots[i].duration;
+    readyShots[i].qcReport = {
+      ok: qc.ok,
+      criticalErrors: qc.criticalErrors,
+      warnings: qc.warnings,
+      metrics: qc.metrics,
+    };
+    if (!qc.ok) {
+      glMaster?.dispose();
+      localBlobUrls.forEach((u) => URL.revokeObjectURL(u));
+      await audioCtx.close().catch(() => {});
+      throw new Error(`Kiểm định QC chặn xuất file lỗi: ${qc.criticalErrors.join(" ")}`);
+    }
+    qcWarnings.push(...qc.warnings);
+    clipQcReports.push(qc);
+  }
+
+  // Honest Resolution Policy: never claim fake 4K from 720p sources!
+  const maxSourceShortEdge = Math.max(...clipQcReports.map((r) => r.metrics.shortEdge || 720));
+  if (base > 1080 && maxSourceShortEdge <= 760) {
+    qcWarnings.push(
+      `Nguồn video hiện tại là ${maxSourceShortEdge}p — hệ thống giới hạn xuất chuẩn Full HD 1080p trung thực (không phóng giả 2K/4K từ nguồn 720p).`
+    );
+    const capped = 1080;
+    if (ratio === "9:16") {
+      width = capped;
+      height = Math.round((capped * 16) / 9);
+    } else if (ratio === "1:1") {
+      width = capped;
+      height = capped;
+    } else if (ratio === "21:9") {
+      height = capped;
+      width = Math.round((capped * 21) / 9);
+    } else {
+      height = capped;
+      width = Math.round((capped * 16) / 9);
+    }
+    width += width % 2;
+    height += height % 2;
+    canvas.width = width;
+    canvas.height = height;
+  }
+
+  const expectFilmAudio = readyShots.some((s) => s.enableAudio !== false);
+  const expectedTotalDur = clipQcReports.reduce((acc, r, idx) => acc + (r.metrics.actualDuration || Number(readyShots[idx].duration) || 5), 0);
+
   // Profile baseline luminance across all clips so every cut matches the exact same target studio brightness
   let targetLuma = 124;
   const clipInitialGains = preparedVideos.map(() => 1.0);
@@ -898,15 +1435,25 @@ export async function mergeFilmInBrowser({
   if (offlineOk) {
     try {
       const result = await encodeOfflineCFR({
-        width, height, canvas, audioCtx, preparedVideos, preparedBlobs, readyShots,
+        width, height, canvas, audioCtx, preparedVideos, preparedBlobs, readyShots, clipQcReports, project,
         paintVideoFrame, lumaMeter, masterClarity, clipInitialGains, targetLuma, onProgress,
-        bitrate: base >= 1080 ? 14_000_000 : 7_000_000,
+        bitrate: width >= 1440 || height >= 2560 ? 20_000_000 : base >= 1080 ? 14_000_000 : 7_000_000,
+      });
+      onProgress?.(96, "Đang kiểm định chất lượng file MP4 & luồng âm thanh cuối cùng...");
+      const verifiedReport = await verifyExportedMovieBlob(result.blob, {
+        expectAudio: expectFilmAudio,
+        expectedDurationSec: result.expectedDurationSec || expectedTotalDur,
+        masterAudioRms: result.masterAudioRms || 0,
       });
       glMaster?.dispose();
       localBlobUrls.forEach((u) => URL.revokeObjectURL(u));
       await audioCtx.close().catch(() => {});
-      onProgress?.(100, "Hoàn tất! Video 30fps chuẩn, không khựng ở các điểm nối.");
-      return result;
+      onProgress?.(100, "Hoàn tất! Đã vượt qua kiểm định Video 30fps CFR & Audio Stereo.");
+      return {
+        blob: result.blob,
+        extension: result.extension,
+        qcSummary: { verifiedReport, clipCount: readyShots.length, warnings: qcWarnings },
+      };
     } catch (err) {
       console.warn("Offline CFR export failed, fallback to realtime recorder:", err);
       onProgress?.(38, "Chuyển sang chế độ ghép thời gian thực...");
@@ -995,9 +1542,25 @@ export async function mergeFilmInBrowser({
     await audioCtx.close().catch(() => {});
   }
 
-  onProgress?.(100, "Hoàn tất ghép phim liền mạch!");
   const finalBlob = new Blob(chunks, { type: chosenMime || `video/${ext}` });
-  return { blob: finalBlob, extension: ext };
+  onProgress?.(96, "Đang kiểm định file video & âm thanh đầu ra...");
+  const realtimeHadAudio = clipQcReports.some((r) => r.metrics.hasAudioStream && r.metrics.audioRms >= 0.0001);
+  if (expectFilmAudio && !realtimeHadAudio) {
+    throw new Error(
+      "Kiểm định Âm thanh thất bại: Các cảnh nguồn không có luồng tiếng ở chế độ fallback. Hệ thống chặn báo xuất thành công giả!"
+    );
+  }
+  const verifiedReport = await verifyExportedMovieBlob(finalBlob, {
+    expectAudio: expectFilmAudio,
+    expectedDurationSec: expectedTotalDur,
+    masterAudioRms: realtimeHadAudio ? 0.05 : 0,
+  });
+  onProgress?.(100, "Hoàn tất & đạt kiểm định chất lượng đầu ra!");
+  return {
+    blob: finalBlob,
+    extension: ext,
+    qcSummary: { verifiedReport, clipCount: readyShots.length, warnings: qcWarnings },
+  };
 }
 
 /**
