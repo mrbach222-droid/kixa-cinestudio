@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --port 8787 --ip 0.0.0.0",
+    "check": "node scripts/check.mjs",
     "deploy": "wrangler deploy",
     "deploy:kv": "node scripts/deploy-with-kv.mjs"
   },
