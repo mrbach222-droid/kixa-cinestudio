@@ -75,28 +75,75 @@
     <main class="studio-main">
       <!-- TAB 1: SCRIPT & AI DIRECTOR -->
       <section class="tab-pane active" id="pane-script" aria-labelledby="nav-tab-script">
-        <!-- NEW: 1-CLICK EMOTIONAL TEAR-JERKER 1-2 MIN COMPOSER (MUSE 70Đ) -->
+        <!-- MULTI-GENRE 1-2 MIN AUTO DIRECTOR (SYSTEM, ISEKAI, MEANINGFUL, TOUCHING · MUSE 70Đ) -->
         <div class="panel auto-composer-panel">
           <div class="panel-header" style="margin-bottom:14px">
             <div>
-              <div class="composer-kicker">CHẾ ĐỘ ĐẠO DIỄN TỰ ĐỘNG · TỐI ƯU MUSE 70Đ</div>
-              <h2 class="panel-title">Tự Động Sáng Tác Phim Ngắn Cảm Động Lấy Nước Mắt (1–2 Phút)</h2>
-              <p class="panel-desc">Không cần nghĩ kịch bản: AI tự xây dựng câu chuyện 5 hồi đánh thức lòng trắc ẩn với cú twist nghẹn ngào phút cuối, khoá mặt nhân vật và tự gắn máy chủ <strong>Muse Video 2 · SV1 (từ 70 đ/cảnh · có sẵn âm thanh)</strong>.</p>
+              <div class="composer-kicker">XƯỞNG ĐẠO DIỄN TỰ ĐỘNG ĐA CHỦ ĐỀ · TỐI ƯU MUSE 70Đ</div>
+              <h2 class="panel-title">Tự Động Sáng Tác Phim Ngắn 1–2 Phút (Hệ Thống · Xuyên Không · Ý Nghĩa · Cảm Động)</h2>
+              <p class="panel-desc">Chỉ cần <strong>tải lên 1 ảnh Nhân vật chính</strong> (các nhân vật phụ để ngẫu nhiên tốn 0 đ tạo ảnh), chọn chủ đề và bấm 1 nút — AI tự nhìn ảnh, viết kịch bản 5 hồi cuốn hút và gắn sẵn <strong>Muse Video 2 · SV1 (từ 70 đ/cảnh · có tiếng)</strong>.</p>
             </div>
           </div>
 
-          <div class="auto-composer-grid">
+          <!-- Step A: 1-Click Main Character Photo Upload Bar -->
+          <div class="protagonist-upload-bar">
+            <div class="protagonist-avatar-box" id="protagonist-avatar-box">
+              <img id="protagonist-preview-img" class="hidden" alt="Ảnh nhân vật chính" />
+              <span id="protagonist-placeholder-text">Ảnh NV Chính</span>
+            </div>
+            <div class="protagonist-controls">
+              <div class="protagonist-btn-row">
+                <label class="btn btn-secondary btn-sm file-label-btn">
+                  Tải ảnh Nhân vật chính lên
+                  <input type="file" id="input-protagonist-file" accept="image/png,image/jpeg,image/webp" hidden />
+                </label>
+                <button type="button" id="btn-clear-protagonist" class="btn btn-ghost btn-xs hidden">Xoá ảnh</button>
+                <span class="protagonist-status-note" id="protagonist-status-note">Chưa chọn ảnh (hoặc để AI tự tạo nhân vật)</span>
+              </div>
+              <input type="text" id="auto-main-char-desc" class="input-text input-sm" placeholder="Tên / Vai nhân vật chính (tuỳ chọn, VD: Bách - thanh niên áo đen; bỏ trống AI tự nhìn ảnh đặt tên)" />
+            </div>
+          </div>
+
+          <div class="auto-composer-grid" style="margin-top:14px">
             <div class="field-group">
-              <label for="auto-emotion-theme">Chủ đề chạm lòng trắc ẩn</label>
+              <label for="auto-emotion-theme">Kho Chủ Đề Phim Ngắn (25+ Chủ đề Hot)</label>
               <select id="auto-emotion-theme" class="input-select">
-                <option value="random_touching">Ngẫu nhiên cao trào (AI tự nghĩ cốt truyện lấy nước mắt nhất)</option>
-                <option value="parents_sacrifice">Tình Cha Mẹ nghèo thầm lặng hy sinh</option>
-                <option value="loyal_pet">Chú chó / Mèo trung thành đợi chủ dưới mưa</option>
-                <option value="childhood_poverty">Đứa trẻ nghèo hiểu chuyện làm người lớn nghẹn ngào</option>
-                <option value="stranger_kindness">Lòng tốt người dưng giữa đêm mưa &amp; cái kết bất ngờ</option>
-                <option value="elderly_loneliness">Ông bà tuổi xế chiều neo đơn &amp; ký ức gia đình</option>
-                <option value="redemption_twist">Người bị hiểu lầm / xua đuổi &amp; cú Twist sự thật</option>
-                <option value="silent_hero">Người lao động thầm lặng (lao công, bảo vệ, nhặt ve chai)</option>
+                <optgroup label="1. Hệ Thống (System) &amp; Nghịch Tập Đổi Đời">
+                  <option value="system_awakening">[Ting!] Thức tỉnh Hệ Thống Đổi Đời lúc bị coi thường</option>
+                  <option value="system_daily_sign">Hệ Thống Điểm Danh Thần Cấp (Shipper / Bảo vệ tỷ phú ngầm)</option>
+                  <option value="system_good_deeds">Hệ Thống Việc Thiện Hoàn Trả Phần Thưởng Gấp Trăm</option>
+                  <option value="system_future_eye">Hệ Thống Nhìn Thấu Giá Trị &amp; Tương Lai 24 Giờ</option>
+                  <option value="system_max_skill">Hệ Thống Max Cấp Kỹ Năng (999+) Gây Chấn Động</option>
+                </optgroup>
+                <optgroup label="2. Xuyên Không, Trọng Sinh &amp; Tu Tiên Kỳ Ảo">
+                  <option value="isekai_ancient">Xuyên Không Về Cổ Đại (Mang trí tuệ hiện đại khuynh đảo kinh thành)</option>
+                  <option value="rebirth_10years">Trọng Sinh Quay Về 10 Năm Trước (Sửa sai lầm &amp; bảo vệ người thân)</option>
+                  <option value="isekai_book_villain">Xuyên Vào Sách Phá Vỡ Kết Cục Vai Phụ / Phản Diện</option>
+                  <option value="modern_cultivation">Tu Tiên Giữa Đô Thị Hiện Đại (Cao thủ ẩn thế ra tay)</option>
+                  <option value="time_portal_mystery">Cánh Cửa / Chuyến Xe Đêm Xuyên Thời Gian Bí Ẩn</option>
+                </optgroup>
+                <optgroup label="3. Phim Ngắn Ý Nghĩa, Nhân Quả &amp; Bài Học Sống">
+                  <option value="meaningful_karma">Luật Nhân Quả Đời Thường (Khinh người &amp; cú đảo chiều thấm thía)</option>
+                  <option value="meaningful_life_lesson">Bài Học Giá Trị Sống (Đồng tiền, danh vọng &amp; hạnh phúc thật)</option>
+                  <option value="meaningful_healing">Chữa Lành Tâm Hồn (Rời phố thị ồn ào tìm lại bình yên)</option>
+                  <option value="meaningful_honesty">Thử Thách Lòng Trung Thực &amp; Cơ Hội Đổi Đời Xứng Đáng</option>
+                  <option value="meaningful_kindness_chain">Vòng Tròn Tử Tế (Giúp người hôm trước, được cứu hôm sau)</option>
+                  <option value="meaningful_family_time">Thời Gian Bên Gia Đình &amp; Chiếc Ghế Trống</option>
+                </optgroup>
+                <optgroup label="4. Cảm Động &amp; Lòng Trắc Ẩn (Lấy Nước Mắt)">
+                  <option value="random_touching" selected>Ngẫu Nhiên Cao Trào Lấy Nước Mắt (Cú Twist nghẹn ngào phút cuối)</option>
+                  <option value="parents_sacrifice">Tình Cha Mẹ Nghèo Thầm Lặng Hy Sinh</option>
+                  <option value="loyal_pet">Chú Chó / Mèo Trung Thành Đợi Chủ Dưới Mưa</option>
+                  <option value="childhood_poverty">Đứa Trẻ Nghèo Hiểu Chuyện Làm Người Lớn Nghẹn Ngào</option>
+                  <option value="stranger_kindness">Lòng Tốt Người Dưng Giữa Đêm Mưa</option>
+                  <option value="elderly_loneliness">Ông Bà Tuổi Xế Chiều Neo Đơn &amp; Ký Ức</option>
+                  <option value="redemption_twist">Người Bị Hiểu Lầm / Xua Đuổi &amp; Sự Thật Xót Xa</option>
+                  <option value="silent_hero">Người Lao Động Thầm Lặng (Lao công, bảo vệ, nhặt ve chai)</option>
+                </optgroup>
+                <optgroup label="5. Bí Ẩn Dân Gian &amp; Viễn Tưởng (Sci-Fi)">
+                  <option value="folklore_karma">Truyền Thuyết / Kỳ Án Dân Gian Nhân Quả Á Đông</option>
+                  <option value="scifi_memory">Thế Giới Tương Lai AI &amp; Ký Ức Con Người</option>
+                </optgroup>
               </select>
             </div>
 
@@ -111,16 +158,22 @@
             </div>
 
             <div class="field-group">
-              <label for="auto-custom-hint">Chi tiết muốn thêm vào (bỏ trống để AI tự nghĩ 100%)</label>
-              <input type="text" id="auto-custom-hint" class="input-text" placeholder="VD: Bối cảnh xóm trọ Sài Gòn ngày cận Tết, có chiếc xe đạp cũ..." />
+              <label for="auto-npc-mode">Chế độ Nhân vật phụ &amp; Bối cảnh</label>
+              <select id="auto-npc-mode" class="input-select">
+                <option value="main_only_random_npc" selected>Chỉ khoá mặt NV Chính · Nhân vật phụ ngẫu nhiên (0 đ tạo ảnh phụ)</option>
+                <option value="main_plus_loc">Khoá NV Chính + Vẽ 1 ảnh Bối cảnh (160 đ) · Nhân vật phụ ngẫu nhiên</option>
+                <option value="draw_all_bible">Tự vẽ ảnh mẫu cho mọi Nhân vật &amp; Bối cảnh chưa có ảnh (160 đ/ảnh)</option>
+              </select>
+            </div>
+
+            <div class="field-group full-width">
+              <label for="auto-custom-hint">Tình tiết / Bối cảnh muốn thêm vào (tuỳ chọn, bỏ trống để AI tự nghĩ 100%)</label>
+              <input type="text" id="auto-custom-hint" class="input-text" placeholder="VD: Xuyên không về triều đại cổ trang mở quán lẩu, hoặc thức tỉnh Hệ thống giữa buổi họp lớp..." />
             </div>
           </div>
 
           <div class="composer-footer-row">
-            <label class="checkbox-inline">
-              <input type="checkbox" id="chk-auto-draw-bible" checked />
-              <span>Tự động vẽ luôn ảnh gốc Nhân vật &amp; Bối cảnh (160 đ/ảnh) để khoá mặt ngay sau khi lên kịch bản</span>
-            </label>
+            <span class="field-hint" style="margin:0">Mẹo: Tải ảnh Nhân vật chính ở trên rồi bấm nút bên phải — các nhân vật phụ trong phim sẽ tự động xuất hiện ngẫu nhiên tự nhiên không tốn thêm tiền tạo ảnh!</span>
             <button type="button" id="btn-auto-emotional-film" class="btn btn-primary">
               Tự Động Sáng Tác Phim 1–2 Phút (Muse 70đ)
             </button>

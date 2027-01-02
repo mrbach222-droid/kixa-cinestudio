@@ -252,24 +252,154 @@ Thời lượng trung bình mỗi cảnh: ${defaultDuration} giây.`;
   });
 }
 
-const EMOTIONAL_THEMES = {
-  random_touching:
-    "Tự sáng tạo một câu chuyện đời thường Việt Nam mới lạ, tránh lối mòn cũ kỹ, có chi tiết đắt giá và cú lật mở (twist) nhân văn lấy nước mắt người xem ở hồi cuối.",
-  parents_sacrifice:
-    "Tình mẫu tử / phụ tử thầm lặng của cha mẹ nghèo lao động (giấu nỗi vất vả, nhường điều tốt nhất cho con, kỷ vật nhỏ bé bị hiểu lầm cho tới khi sự thật hé lộ).",
-  loyal_pet:
-    "Tình cảm trung thành vô điều kiện giữa chú chó hoặc chú mèo nhỏ với người chủ nghèo / người già neo đơn dưới mưa gió, đánh thức lòng trắc ẩn sâu sắc.",
-  childhood_poverty:
-    "Đứa trẻ nghèo vùng cao hoặc xóm trọ lao động quá đỗi hiểu chuyện, nâng niu từng đồng tiền lẻ hoặc món quà nhỏ dành cho người thân khiến người lớn nghẹn ngào.",
-  stranger_kindness:
-    "Lòng tốt âm thầm giữa những người xa lạ khốn khó giữa đêm mưa thành phố — người cho đi phần cuối cùng của mình và sự hồi đáp bất ngờ chạm tới trái tim.",
-  elderly_loneliness:
-    "Ông bà tuổi xế chiều neo đơn, trí nhớ lúc nhớ lúc quên nhưng tình thương dành cho con cháu vẫn vẹn nguyên qua một vật kỷ niệm bình dị.",
-  redemption_twist:
-    "Một người có vẻ ngoài lam lũ / bị hiểu lầm và xua đuổi suốt đầu phim, nhưng cú twist cuối phim tiết lộ sự hy sinh thầm lặng cứu giúp người khác của họ.",
-  silent_hero:
-    "Những người lao động thầm lặng trong đêm (cô lao công, chú bảo vệ già, người nhặt ve chai) với nghĩa cử cao đẹp không ai ngờ tới.",
+const STORY_THEMES = {
+  // 1. HỆ THỐNG (SYSTEM) & NGHỊCH TẬP ĐỔI ĐỜI
+  system_awakening: {
+    group: "system",
+    desc: "Thức tỉnh Hệ Thống Đổi Đời: Nhân vật chính đang ở đáy xã hội, bị sỉ nhục hoặc rơi vào đường cùng thì bất ngờ nghe âm thanh '[Ting! Hệ thống kích hoạt]' cùng bảng giao diện hologram lơ lửng trước mắt ban nhiệm vụ & phần thưởng nghịch thiên.",
+  },
+  system_daily_sign: {
+    group: "system",
+    desc: "Hệ Thống Điểm Danh Thần Cấp: Nhân vật chính làm nghề bình thường (shipper, bảo vệ, tạp vụ) nhưng sở hữu Hệ thống điểm danh mỗi ngày nhận siêu năng lực, tài sản ngầm hoặc kỹ năng tuyệt đỉnh khiến kẻ coi thường phải sững sờ.",
+  },
+  system_good_deeds: {
+    group: "system",
+    desc: "Hệ Thống Thiện Nguyện Hoàn Trả Gấp Bội: Cứ mỗi lần nhân vật chính âm thầm giúp đỡ người yếu thế/gặp nạn, bảng Hệ thống lại lóe sáng ban thưởng gấp trăm lần và mở khóa năng lực phi thường.",
+  },
+  system_future_eye: {
+    group: "system",
+    desc: "Hệ Thống Con Mắt Nhìn Thấu Giá Trị / Tương Lai 24h: Nhân vật chính nhìn thấy dòng chữ hologram dự báo may rủi hoặc giá trị thật của đồ vật/con người, kịp thời cứu nguy và lật ngược thế cờ.",
+  },
+  system_max_skill: {
+    group: "system",
+    desc: "Hệ Thống Max Cấp Kỹ Năng (999+): Một tích tắc lĩnh ngộ kỹ năng tối thượng (y thuật cải tử hoàn sinh, đầu bếp thần sầu, võ đạo hoặc hội họa) khiến các bậc thầy xung quanh kinh ngạc cúi đầu.",
+  },
+
+  // 2. XUYÊN KHÔNG, TRỌNG SINH & TU TIÊN KỲ ẢO
+  isekai_ancient: {
+    group: "isekai",
+    desc: "Xuyên Không Về Cổ Đại: Nhân vật chính từ thế giới hiện đại bất ngờ bước qua xoáy không gian về thời cổ đại/phong kiến, dùng trí tuệ, khoa học hoặc vật dụng hiện đại hóa giải nguy cơ và làm chấn động cả kinh thành.",
+  },
+  rebirth_10years: {
+    group: "isekai",
+    desc: "Trọng Sinh Quay Về 10 Năm Trước: Mở mắt tỉnh dậy đúng vào ngày định mệnh trong quá khứ trước khi bi kịch xảy ra, nhân vật chính quyết tâm sửa chữa sai lầm, bảo vệ người thương và nắm bắt cơ hội đổi vận.",
+  },
+  isekai_book_villain: {
+    group: "isekai",
+    desc: "Xuyên Vào Sách / Phá Vỡ Kịch Bản Pháo Hôi: Nhận ra mình vừa xuyên vào vai phụ sắp gặp kết cục bi thảm, nhân vật chính dùng sự tỉnh táo thông minh xoay chuyển toàn bộ cục diện khiến nhân vật gốc bất ngờ.",
+  },
+  modern_cultivation: {
+    group: "isekai",
+    desc: "Tu Tiên Giữa Đô Thị Hiện Đại: Bề ngoài là người trẻ bình dị giữa thành phố hiện đại nhưng thực chất là cao thủ tu tiên/ẩn thế vạn năm, nhẹ nhàng ra tay hóa giải kiếp nạn với linh khí tuyệt đẹp.",
+  },
+  time_portal_mystery: {
+    group: "isekai",
+    desc: "Cánh Cửa / Chuyến Tàu Xuyên Thời Gian: Nhân vật chính bước lên chuyến xe đêm hoặc mở cánh cửa cũ dẫn sang một thời đại khác, gặp lại người/bí mật thay đổi hoàn toàn hiện tại.",
+  },
+
+  // 3. PHIM NGẮN Ý NGHĨA, NHÂN QUẢ & BÀI HỌC CUỘC SỐNG
+  meaningful_karma: {
+    group: "meaningful",
+    desc: "Luật Nhân Quả Đời Thường: Đối lập giữa thái độ khinh thường người nghèo/yếu thế và lòng tử tế chân thành — cú đảo chiều cuối phim chứng minh 'gieo nhân nào gặt quả nấy' cực kỳ thấm thía.",
+  },
+  meaningful_life_lesson: {
+    group: "meaningful",
+    desc: "Bài Học Giá Trị Sống Sâu Sắc: Câu chuyện triết lý đời thường về đồng tiền, danh vọng và thứ hạnh phúc bình dị thật sự mà con người vô tình đánh rơi.",
+  },
+  meaningful_healing: {
+    group: "meaningful",
+    desc: "Chữa Lành Tâm Hồn (Healing): Nhân vật chính kiệt sức giữa phố thị ồn ào tìm thấy sự bình yên, ấm áp từ một cuộc gặp gỡ giản dị hoặc trở về góc quê yên bình.",
+  },
+  meaningful_honesty: {
+    group: "meaningful",
+    desc: "Thử Thách Lòng Trung Thực: Giữa lúc túng thiếu nhất vẫn chọn trả lại tài sản/giữ trọn chữ tín, để rồi nhận lại cơ hội đổi đời xứng đáng.",
+  },
+  meaningful_kindness_chain: {
+    group: "meaningful",
+    desc: "Vòng Tròn Tử Tế: Một hành động giúp người nhỏ bé không tính toán ở đầu phim bất ngờ quay trở lại cứu chính nhân vật chính ở thời khắc ngặt nghèo nhất.",
+  },
+  meaningful_family_time: {
+    group: "meaningful",
+    desc: "Thời Gian Bên Gia Đình: Lời cảnh tỉnh nhẹ nhàng mà thấm thía về sự bận rộn và giá trị của những bữa cơm sum vầy trước khi quá muộn.",
+  },
+
+  // 4. CẢM ĐỘNG & LẤY NƯỚC MẮT (LÒNG TRẮCẨN)
+  random_touching: {
+    group: "touching",
+    desc: "Ngẫu Nhiên Cao Trào Lấy Nước Mắt: Tự sáng tạo câu chuyện đời thường mới lạ, có chi tiết đắt giá và cú twist nhân văn nghẹn ngào lấy nước mắt ở hồi cuối.",
+  },
+  parents_sacrifice: {
+    group: "touching",
+    desc: "Tình Cha Mẹ Nghèo Thầm Lặng: Cha mẹ lao động giấu bệnh/vất vả nhường điều tốt nhất cho con, kỷ vật nhỏ bé bị hiểu lầm cho tới khi sự thật hé lộ.",
+  },
+  loyal_pet: {
+    group: "touching",
+    desc: "Thú Cưng Trung Thành Dưới Mưa: Tình cảm vô điều kiện giữa chú chó/mèo nhỏ với người chủ trong nghịch cảnh đánh thức lòng trắc ẩn.",
+  },
+  childhood_poverty: {
+    group: "touching",
+    desc: "Đứa Trẻ Hiểu Chuyện: Sự ngây thơ và hiếu thảo của đứa trẻ nghèo nâng niu từng món quà nhỏ khiến người lớn nghẹn lòng.",
+  },
+  stranger_kindness: {
+    group: "touching",
+    desc: "Lòng Tốt Người Dưng Giữa Đêm Mưa: Hai con người khốn khó sưởi ấm cho nhau bằng phần thức ăn cuối cùng và cái kết chạm tới trái tim.",
+  },
+  elderly_loneliness: {
+    group: "touching",
+    desc: "Ông Bà Tuổi Xế Chiều & Ký Ức: Trí nhớ phai nhòa nhưng tình thương dành cho con cháu vẫn khắc sâu qua một kỷ vật xưa.",
+  },
+  redemption_twist: {
+    group: "touching",
+    desc: "Hiểu Lầm & Cú Twist Sự Thật Xót Xa: Người bị xua đuổi suốt đầu phim hóa ra lại chính là ân nhân âm thầm hy sinh.",
+  },
+  silent_hero: {
+    group: "touching",
+    desc: "Người Lao Động Thầm Lặng: Cô lao công, chú bảo vệ, người nhặt ve chai với nghĩa cử cao đẹp giữa đêm khuya.",
+  },
+
+  // 5. BÍ ẨN DÂN GIAN & KHOA HỌC VIỄN TƯỞNG
+  folklore_karma: {
+    group: "mystery",
+    desc: "Kỳ Án / Truyền Thuyết Dân Gian Nhân Quả: Không khí huyền bí Á Đông (ngôi miếu cổ, chuyến đò đêm, cổ vật) ẩn chứa thông điệp thiện ác báo ứng sâu sắc, hình ảnh điện ảnh ma mị không máu me.",
+  },
+  scifi_memory: {
+    group: "mystery",
+    desc: "Thế Giới Tương Lai & Ký Ức Con Người (Sci-Fi Ý Nghĩa): Công nghệ AI / chip ký ức tương lai đối lập với cảm xúc chân thật không thể lập trình của con người.",
+  },
 };
+
+function getGenreArcGuide(group) {
+  if (group === "system") {
+    return `CẤU TRÚC 5 HỒI PHIM HỆ THỐNG (SYSTEM) CỰC CUỐN:
+1. Hồi 1 - Bị dồn vào chân tường (Cảnh 1–2): Mở đầu kịch tính ngay 3 giây đầu — nhân vật chính gặp biến cố, bị coi thường hoặc đối mặt thử thách bất khả thi.
+2. Hồi 2 - [Ting!] Thức tỉnh Hệ Thống (Cảnh 3–4): Thời khắc bảng giao diện hologram ánh sáng xanh/vàng bán trong suốt hiện lên trước mắt nhân vật chính kèm âm thanh '[Ting! Hệ thống kích hoạt...]' và phần thưởng/năng lực đầu tiên.
+3. Hồi 3 - Triển khai năng lực (Giữa phim): Nhân vật chính bình tĩnh vận dụng kỹ năng/vật phẩm Hệ thống ban cho với hiệu ứng hình ảnh điện ảnh tinh tế.
+4. Hồi 4 - Cao trào Nghịch tập / Đảo chiều (~75%–90% phim): Toàn bộ nhân vật phụ xung quanh bàng hoàng, sững sờ trước thực lực hoặc thân phận thật sự của nhân vật chính.
+5. Hồi 5 - Mở ra tầm cao mới (1–2 cảnh cuối): Hệ thống báo hoàn thành nhiệm vụ, hé lộ phần thưởng cấp cao hơn và thông điệp bản lĩnh.`;
+  }
+  if (group === "isekai") {
+    return `CẤU TRÚC 5 HỒI PHIM XUYÊN KHÔNG / TRỌNG SINH / KỲ ẢO:
+1. Hồi 1 - Khoảnh khắc Xuyên không / Mở mắt Trọng sinh (Cảnh 1–2): Hiệu ứng chuyển giao thời không ấn tượng (ánh sáng xoáy, mở mắt thấy không gian cổ đại hoặc tờ lịch 10 năm trước).
+2. Hồi 2 - Nhận diện cục diện nguy cấp (Cảnh 3 đến ~35% phim): Nhân vật chính nhanh chóng nắm bắt hoàn cảnh éo le/âm mưu đang ập tới.
+3. Hồi 3 - Nước đi thông minh vượt thời đại (Giữa phim): Dùng kiến thức hiện đại, ký ức tương lai hoặc tuyệt kỹ tu tiên để chuẩn bị phản công.
+4. Hồi 4 - Bùng nổ Cao trào (~75%–90% phim): Hoá giải nguy cơ ngoạn mục khiến mọi người xung quanh kinh ngạc thán phục.
+5. Hồi 5 - Khởi đầu huyền thoại mới (1–2 cảnh cuối): Khung hình hào hùng/sâu lắng khẳng định vận mệnh mới.`;
+  }
+  if (group === "meaningful" || group === "mystery") {
+    return `CẤU TRÚC 5 HỒI PHIM NGẮN Ý NGHĨA & NHÂN QUẢ:
+1. Hồi 1 - Tình huống thử thách ngay 3s đầu (Cảnh 1–2): Đặt nhân vật chính trước một lựa chọn đạo đức, một nghịch lý đời sống hoặc hiện tượng kỳ lạ gây tò mò cực mạnh.
+2. Hồi 2 - Sự đối lập thái độ (Cảnh 3 đến ~35% phim): Khắc họa rõ sự tương phản giữa lòng tham/sự vô tâm của người đời với bản tâm của nhân vật chính.
+3. Hồi 3 - Bước ngoặt âm thầm (Giữa phim): Một quyết định tử tế hoặc manh mối quan trọng xuất hiện.
+4. Hồi 4 - Cú Đảo Chiều Nhân Quả (~75%–90% phim): Sự thật phơi bày, kết quả bất ngờ nhưng hợp tình hợp lý khiến người xem gật gù thấm thía.
+5. Hồi 5 - Triết lý đọng lại (1–2 cảnh cuối): Khung hình giàu ẩn dụ kèm 1 câu đúc kết ý nghĩa đáng suy ngẫm.`;
+  }
+  return `CẤU TRÚC 5 HỒI PHIM CẢM ĐỘNG LẤY NƯỚC MẮT:
+1. Hồi 1 - Mở đầu giữ chân (Cảnh 1–2): Hình ảnh cận cảnh đời thường gây xót xa và tò mò ngay 3 giây đầu.
+2. Hồi 2 - Hoàn cảnh éo le & Hy sinh thầm lặng (Cảnh 3 đến ~35% phim): Khắc họa nỗi vất vả không lời hoặc sự hiểu lầm cay đắng.
+3. Hồi 3 - Chi tiết nhỏ chạm tim (Giữa phim): Một cử chỉ nâng niu dịu dàng đầy trắc ẩn.
+4. Hồi 4 - Cao trào Vỡ òa / Cú Twist sự thật (~75%–90% phim): Lật mở sự thật phía sau khiến người xem nghẹn lòng rơi nước mắt.
+5. Hồi 5 - Dư âm nhân văn (1–2 cảnh cuối): Khoảnh khắc lắng đọng ấm áp kèm 1 câu thoại/lời dẫn chạm tới trái tim.`;
+}
 
 async function handleAiAutoEmotionalFilm(request, apiKey) {
   if (!apiKey) {
@@ -295,12 +425,15 @@ async function handleAiAutoEmotionalFilm(request, apiKey) {
     theme = "random_touching",
     pacingPlan = "90s_cinema",
     customHint = "",
+    mainCharacterHint = "",
+    hasUploadedMainImage = false,
+    mainCharacterImageUrl = "",
+    npcMode = "main_only_random_npc",
     aspectRatio = "9:16",
     visualStyle = "Điện ảnh 35mm chân thực, ánh sáng chiều sâu Kodak Vision3 500T, hạt phim tự nhiên",
     llmModel = "deepseek/deepseek-v4.1-flash-1214",
   } = payload;
 
-  // Pacing plans optimized specifically for Muse Video 2 SV1 (70đ for 3s, 120đ for 5s, 190đ for 8s)
   const PACING_CONFIGS = {
     "60s_70d": { targetSeconds: 60, shotCount: 20, shotDuration: 3, label: "60 giây (20 cảnh × 3s · đúng gói 70 đ/cảnh)" },
     "75s_120d": { targetSeconds: 75, shotCount: 15, shotDuration: 5, label: "75 giây (15 cảnh × 5s · 120 đ/cảnh)" },
@@ -309,88 +442,116 @@ async function handleAiAutoEmotionalFilm(request, apiKey) {
   };
 
   const plan = PACING_CONFIGS[pacingPlan] || PACING_CONFIGS["90s_cinema"];
-  const themeInstruction = EMOTIONAL_THEMES[theme] || EMOTIONAL_THEMES.random_touching;
+  const themeEntry = STORY_THEMES[theme] || STORY_THEMES.random_touching;
+  const arcGuide = getGenreArcGuide(themeEntry.group);
 
-  const systemPrompt = `Bạn là Đạo diễn & Biên kịch Phim ngắn Điện ảnh Nhân văn hàng đầu Việt Nam, bậc thầy kể chuyện chạm vào lòng trắc ẩn và lấy nước mắt khán giả chỉ trong 1–2 phút.
+  const npcRule =
+    npcMode === "draw_all_bible"
+      ? `- Xây dựng 1 Nhân vật chính (BẮT BUỘC tag là "char_1") và 1–2 Nhân vật phụ có "tag" riêng ("char_2", "char_3") để vẽ ảnh mẫu.`
+      : `- CHẾ ĐỘ 1 ẢNH NHÂN VẬT CHÍNH + NHÂN VẬT PHỤ NGẪU NHIÊN (TIẾT KIỆM TỐI ĐA):
+  + Trong mảng "characters", phần tử ĐẦU TIÊN BẮT BUỘC có "tag": "char_1" là NHÂN VẬT CHÍNH (người dùng đã upload ảnh thật của nhân vật chính này). Hãy gắn "characterTags": ["char_1"] vào mọi cảnh quay có Nhân vật chính xuất hiện!
+  + Nếu nhân vật chính xuyên không về cổ đại hoặc thức tỉnh Hệ Thống nhưng ảnh gốc mặc đồ hiện đại, hãy mô tả khéo léo trong "actionPrompt" (VD: giữ nguyên khuôn mặt của nhân vật chính @Image1, khoác thêm áo choàng cổ trang / hiệu ứng linh khí / giao diện Hệ thống hologram xanh trước mặt).
+  + TẤT CẢ CÁC NHÂN VẬT KHÁC (nhân vật phụ, phản diện, người qua đường, quan lại, trưởng lão...) KHÔNG CẦN khoá ảnh mẫu — KHÔNG đưa tag của nhân vật phụ vào "characterTags" của shot, mà hãy MÔ TẢ TRỰC TIẾP ngoại hình ngẫu nhiên sinh động của họ ngay trong câu "actionPrompt" của cảnh đó (VD: "một lão quản gia râu bạc mặc áo gấm tối màu", "gã thanh niên kiêu ngạo mặc vest trắng") để model Muse Video tự sinh nhân vật phụ ngẫu nhiên tự nhiên!`;
+
+  const systemPrompt = `Bạn là Đạo diễn & Biên kịch Phim ngắn AI hàng đầu Việt Nam (chuyên trị các dòng phim ngắn 1–2 phút triệu view: Hệ Thống nghịch tập, Xuyên không/Trọng sinh, Phim ý nghĩa nhân quả và Phim cảm động chạm lòng trắc ẩn).
 
 NHIỆM VỤ:
-Tự sáng tác hoàn toàn một kịch bản phim ngắn cảm động dài ~${plan.targetSeconds} giây (gồm ĐÚNG ${plan.shotCount} cảnh quay, mỗi cảnh dài ${plan.shotDuration} giây), tối ưu cho model video AI "Muse Video 2 · SV1" (giữ đồng nhất mặt nhân vật bằng ảnh tham chiếu và tạo âm thanh môi trường/thoại tự nhiên).
+Tự sáng tác hoàn chỉnh một kịch bản phim ngắn dài ~${plan.targetSeconds} giây (gồm ĐÚNG ${plan.shotCount} cảnh quay, mỗi cảnh dài ${plan.shotDuration} giây), tối ưu cho model video AI "Muse Video 2 · SV1" (có sẵn âm thanh tự động).
 
-NGUYÊN TẮC KỂ CHUYỆN LẤY NƯỚC MẮT (CẤU TRÚC 5 HỒI):
-1. Hồi 1 - Mở đầu giữ chân (Cảnh 1–2): Bắt đầu ngay bằng một hình ảnh cận cảnh đời thường gây tò mò và xót xa (đôi bàn tay nứt nẻ, hộp cơm nguội, ánh mắt ướt mưa, đồng tiền lẻ vuốt phẳng...).
-2. Hồi 2 - Hoàn cảnh éo le & Thử thách (Cảnh 3 đến ~35% phim): Khắc họa sự thiếu thốn, sự hy sinh âm thầm hoặc sự hiểu lầm/lạnh nhạt của người đời.
-3. Hồi 3 - Chi tiết chạm tim (Giữa phim): Một cử chỉ nâng niu nhỏ bé, sự nhẫn nại dịu dàng.
-4. Hồi 4 - Cao trào vỡ òa / Cú Twist sự thật (~75%–90% phim): Lật mở lý do thật sự phía sau hành động đầu phim khiến người xem nghẹn lòng rơi nước mắt ("Show, don't tell" — dùng hình ảnh cận mặt, đôi mắt đỏ hoe, kỷ vật mở ra).
-5. Hồi 5 - Dư âm nhân văn (1–2 cảnh cuối): Khoảnh khắc lắng đọng, ánh sáng ấm áp của lòng trắc ẩn kèm 1 câu thoại/lời dẫn sâu sắc nhớ mãi.
+${arcGuide}
 
-TỐI ƯU CHI PHÍ CHO MUSE 70Đ:
-- Chỉ xây dựng tối đa 2 đến 3 nhân vật cốt lõi và 1 đến 2 bối cảnh chính để tiết kiệm tiền tạo ảnh gốc nhưng giữ mặt nhân vật đồng nhất 100% xuyên suốt ${plan.shotCount} cảnh.
-- Tất cả các cảnh dùng "workflowMode": "multi_ref" (hoặc "i2v" cho đại cảnh không người) để chạy trọn gói trên Muse Video 2 SV1 siêu rẻ có sẵn âm thanh, không bắt người dùng thu âm ngoài.
-- Trong "actionPrompt" của mỗi cảnh: mô tả thật chi tiết ngôn ngữ cơ thể, biểu cảm ánh mắt, giọt nước mắt, đạo cụ, ánh sáng điện ảnh Việt Nam chân thực để model Muse dựng hình giàu cảm xúc nhất.
+QUY TẮC NHÂN VẬT CHÍNH & NHÂN VẬT PHỤ NGẪU NHIÊN:
+${npcRule}
+- Tất cả các cảnh dùng "workflowMode": "multi_ref" (khi có Nhân vật chính char_1) hoặc "i2v" (cho đại cảnh không có Nhân vật chính) để chạy mượt 100% trên Muse Video 2 SV1 siêu rẻ.
+- Nếu là chủ đề HỆ THỐNG: Trong các cảnh Hệ thống xuất hiện, hãy mô tả rõ hiệu ứng thị giác trong "actionPrompt" (VD: "bảng giao diện hologram ánh sáng xanh lam bán trong suốt hiện lơ lửng trước mặt nhân vật chính") và ghi câu thông báo '[Ting! ...]' vào "dialogue" + tiếng chuông điện tử vào "soundCue".
 
 YÊU CẦU ĐỊNH DẠNG:
-Chỉ trả về DUY NHẤT 1 JSON object hợp lệ (không có văn bản giải thích ngoài JSON):
+Chỉ trả về DUY NHẤT 1 JSON object hợp lệ (không giải thích ngoài JSON):
 {
-  "title": "Tên phim ngắn giàu cảm xúc",
-  "logline": "Tóm tắt cốt truyện cảm động trong 2 câu",
-  "emotionalHook": "Câu caption + 5 hashtag chuẩn viral TikTok/Reels/Shorts khơi gợi sự đồng cảm",
-  "moralMessage": "Thông điệp nhân văn đọng lại cuối phim",
+  "title": "Tên phim ngắn cuốn hút",
+  "logline": "Tóm tắt cốt truyện trong 2 câu",
+  "emotionalHook": "Câu caption thu hút + 5 hashtag chuẩn viral TikTok/Reels/Shorts phù hợp thể loại phim",
+  "moralMessage": "Thông điệp ý nghĩa hoặc câu chốt cực chất cuối phim",
   "characters": [
     {
       "tag": "char_1",
-      "name": "Tên nhân vật",
-      "role": "Vai trò & độ tuổi",
-      "appearance": "Mô tả cố định khuôn mặt, làn da, mái tóc, trang phục mộc mạc đặc trưng giữ nguyên suốt phim",
-      "imagePrompt": "Prompt chi tiết vẽ ảnh chân dung nửa người nhân vật rõ nét khuôn mặt và trang phục trên nền ánh sáng điện ảnh tự nhiên (${visualStyle}), tỷ lệ ${aspectRatio}, không chữ"
+      "name": "Tên Nhân vật chính",
+      "role": "Nhân vật chính (Khớp với ảnh người dùng tải lên)",
+      "appearance": "Mô tả ngoại hình Nhân vật chính đồng nhất xuyên suốt phim",
+      "imagePrompt": "Prompt chân dung Nhân vật chính (${visualStyle}), tỷ lệ ${aspectRatio}, không chữ"
     }
   ],
   "locations": [
     {
       "tag": "loc_1",
-      "name": "Tên bối cảnh Việt Nam gần gũi",
-      "atmosphere": "Ánh sáng, thời tiết, không khí cảm xúc",
-      "imagePrompt": "Prompt chi tiết vẽ bối cảnh không có người (${visualStyle}), tỷ lệ ${aspectRatio}, giàu chiều sâu điện ảnh, không chữ"
+      "name": "Tên bối cảnh chính",
+      "atmosphere": "Ánh sáng, thời đại, không khí",
+      "imagePrompt": "Prompt vẽ bối cảnh không có người (${visualStyle}), tỷ lệ ${aspectRatio}, không chữ"
     }
   ],
   "shots": [
     {
       "shotNumber": 1,
-      "emotionalBeat": "Hồi 1 · Mở đầu chạm mắt",
+      "emotionalBeat": "Hồi 1 · Mở đầu kịch tính",
       "title": "Tên ngắn của cảnh",
       "workflowMode": "multi_ref",
-      "camera": "Cỡ cảnh & chuyển động máy (ưu tiên Đặc tả / Cận cảnh biểu cảm đôi mắt, bàn tay & Trung cảnh dolly chậm)",
+      "camera": "Cỡ cảnh & chuyển động máy điện ảnh",
       "duration": ${plan.shotDuration},
       "characterTags": ["char_1"],
       "locationTag": "loc_1",
-      "actionPrompt": "Mô tả chi tiết diễn xuất tinh tế, biểu cảm khuôn mặt, hành động cụ thể, ánh sáng và bối cảnh trong ${plan.shotDuration} giây.",
-      "dialogue": "Lời dẫn chuyện trầm ấm hoặc lời thoại ngắn đắt giá (để rỗng nếu cảnh diễn xuất im lặng lấy cảm xúc)",
-      "soundCue": "Âm thanh tự nhiên & tiếng nhạc piano/violin mộc mạc nhẹ nhàng"
+      "actionPrompt": "Mô tả thật chi tiết diễn xuất của Nhân vật chính, ngoại hình ngẫu nhiên của các nhân vật phụ xuất hiện chung trong khung hình (nếu có), hiệu ứng ánh sáng/hologram/cổ trang và hành động cụ thể trong ${plan.shotDuration} giây.",
+      "dialogue": "Lời thoại, tiếng Hệ thống '[Ting!...]' hoặc lời dẫn chuyện ngắn gọn đắt giá (để rỗng nếu cảnh không thoại)",
+      "soundCue": "Âm thanh môi trường / hiệu ứng âm thanh & nhạc nền phù hợp thể loại"
     }
   ]
 }`;
 
-  const userPrompt = `Chủ đề cảm xúc: ${themeInstruction}
-${customHint ? `Gợi ý / Chi tiết người dùng muốn đưa thêm vào phim: ${String(customHint).trim()}` : "Hãy tự do sáng tạo cốt truyện mới mẻ, chân thật và lấy nước mắt nhất."}
+  const textPrompt = `Thể loại & Chủ đề phim: ${themeEntry.desc}
+${
+  mainCharacterHint
+    ? `Thông tin Nhân vật chính (char_1): ${String(mainCharacterHint).trim()}`
+    : hasUploadedMainImage
+    ? "Người dùng đã tải lên ảnh Nhân vật chính (char_1). Nếu đọc được ảnh đính kèm, hãy đặt tên và mô tả giới tính/độ tuổi/ngoại hình char_1 khớp với người trong ảnh!"
+    : "Hãy tự thiết kế Nhân vật chính (char_1) thật cuốn hút và phù hợp câu chuyện."
+}
+${customHint ? `Yêu cầu / Chi tiết bổ sung từ người dùng: ${String(customHint).trim()}` : "Hãy tự do sáng tạo tình tiết mới lạ, lôi cuốn từ giây đầu tiên tới giây cuối cùng."}
 Thời lượng & Nhịp dựng: ${plan.label} (Tạo ĐÚNG ${plan.shotCount} shots, mỗi shot ${plan.shotDuration} giây, tổng ~${plan.targetSeconds} giây).
 Tỷ lệ khung hình: ${aspectRatio}.
 Phong cách hình ảnh: ${visualStyle}.`;
 
-  const upstream = await fetch(`${KIXA_API_BASE}/v1/chat/completions`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: llmModel,
-      temperature: 0.82,
-      max_tokens: 12000,
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userPrompt },
-      ],
-    }),
-  });
+  async function callChatCompletion(useVisionImage) {
+    const userContent =
+      useVisionImage && mainCharacterImageUrl && mainCharacterImageUrl.startsWith("https://")
+        ? [
+            { type: "text", text: textPrompt },
+            { type: "image_url", image_url: { url: mainCharacterImageUrl } },
+          ]
+        : textPrompt;
+
+    return await fetch(`${KIXA_API_BASE}/v1/chat/completions`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: llmModel,
+        temperature: 0.82,
+        max_tokens: 12000,
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userContent },
+        ],
+      }),
+    });
+  }
+
+  const canTryVision = Boolean(hasUploadedMainImage && mainCharacterImageUrl && mainCharacterImageUrl.startsWith("https://"));
+  let upstream = await callChatCompletion(canTryVision);
+  // Fallback cleanly to text-only if the selected text model rejects multimodal image_url blocks
+  if (!upstream.ok && canTryVision && (upstream.status === 400 || upstream.status === 422)) {
+    upstream = await callChatCompletion(false);
+  }
 
   const costVndHeader = upstream.headers.get("X-Cost-VND");
   const rawJson = await upstream.json().catch(() => null);

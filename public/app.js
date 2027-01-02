@@ -225,6 +225,8 @@ function createBlankProject(index = 1) {
 /* ======================== Global Studio State ======================== */
 const state = {
   apiKey: localStorage.getItem("kixa_api_key") || "",
+  protagonistImageUrl: localStorage.getItem("bach_protagonist_url") || "",
+  protagonistHint: localStorage.getItem("bach_protagonist_hint") || "",
   serverHasDefaultKey: false,
   kvSyncAvailable: false,
   wallet: { balance: null, concurrency: 10, totalUsed: null },
@@ -483,7 +485,38 @@ function renderHeaderAndBadges() {
   document.getElementById("badge-ready-count").textContent = `${readyCount}/${shotCount}`;
 }
 
+function renderProtagonistBar() {
+  const imgEl = document.getElementById("protagonist-preview-img");
+  const placeholderEl = document.getElementById("protagonist-placeholder-text");
+  const clearBtn = document.getElementById("btn-clear-protagonist");
+  const statusEl = document.getElementById("protagonist-status-note");
+  const descInput = document.getElementById("auto-main-char-desc");
+
+  if (descInput && document.activeElement !== descInput) {
+    descInput.value = state.protagonistHint || "";
+  }
+
+  if (!imgEl || !placeholderEl || !clearBtn || !statusEl) return;
+
+  if (state.protagonistImageUrl) {
+    imgEl.src = proxyMediaUrl(state.protagonistImageUrl);
+    imgEl.classList.remove("hidden");
+    placeholderEl.classList.add("hidden");
+    clearBtn.classList.remove("hidden");
+    statusEl.textContent = "Đã khoá mặt NV chính · Các nhân vật phụ sẽ tự tạo ngẫu nhiên (0 đ)";
+    statusEl.style.color = "var(--accent-gold)";
+  } else {
+    imgEl.removeAttribute("src");
+    imgEl.classList.add("hidden");
+    placeholderEl.classList.remove("hidden");
+    clearBtn.classList.add("hidden");
+    statusEl.textContent = "Chưa chọn ảnh (tải 1 ảnh lên để khoá mặt NV chính, hoặc để AI tự tạo)";
+    statusEl.style.color = "";
+  }
+}
+
 function renderScriptTab() {
+  renderProtagonistBar();
   const proj = getActiveProject();
   document.getElementById("film-title").value = proj.title || "";
   document.getElementById("film-aspect").value = proj.aspectRatio || "16:9";
@@ -1045,7 +1078,7 @@ async function runAiScriptBreakdown() {
 async function runAutoEmotionalFilm() {
   if (!hasEffectiveApiKey()) {
     openModal("modal-wallet");
-    showToast("Hãy nhập KIXA API Key trước để AI tự sáng tác phim ngắn cảm động 1–2 phút.", "info");
+    showToast("Hãy nhập KIXA API Key trước để AI tự sáng tác phim ngắn 1–2 phút.", "info");
     return;
   }
 
@@ -1053,13 +1086,15 @@ async function runAutoEmotionalFilm() {
   const btn = document.getElementById("btn-auto-emotional-film");
   const prevText = btn.textContent;
   btn.disabled = true;
-  btn.textContent = "Đạo diễn AI đang sáng tác kịch bản 5 hồi lấy nước mắt (~10–18 giây)...";
+  btn.textContent = "Đạo diễn AI đang đọc ảnh NV chính & sáng tác kịch bản 5 hồi (~10–18 giây)...";
 
   try {
     const theme = document.getElementById("auto-emotion-theme").value;
     const pacingPlan = document.getElementById("auto-pacing-plan").value;
     const customHint = document.getElementById("auto-custom-hint").value.trim();
-    const autoDrawBible = document.getElementById("chk-auto-draw-bible").checked;
+    const npcMode = document.getElementById("auto-npc-mode")?.value || "main_only_random_npc";
+    const mainCharacterHint = document.getElementById("auto-main-char-desc")?.value.trim() || "";
+    const uploadedMainUrl = state.protagonistImageUrl || "";
 
     const res = await apiFetch("/api/ai/auto-emotional-film", {
       method: "POST",
@@ -1067,6 +1102,10 @@ async function runAutoEmotionalFilm() {
         theme,
         pacingPlan,
         customHint,
+        mainCharacterHint,
+        hasUploadedMainImage: Boolean(uploadedMainUrl),
+        mainCharacterImageUrl: uploadedMainUrl,
+        npcMode,
         aspectRatio: proj.aspectRatio,
         visualStyle: proj.visualStyle,
         llmModel: document.getElementById("ai-llm-model").value,
@@ -1076,7 +1115,7 @@ async function runAutoEmotionalFilm() {
     const bd = res.breakdown;
     const defaultShotDur = Number(res.shotDuration) || 8;
 
-    proj.title = bd.title || "Phim Ngắn Chạm Cảm Xúc";
+    proj.title = bd.title || "Phim Ngắn AI Đa Chủ Đề";
     proj.logline = bd.logline || "";
     proj.emotionalHook = bd.emotionalHook || "";
     proj.moralMessage = bd.moralMessage || "";
@@ -1085,7 +1124,7 @@ async function runAutoEmotionalFilm() {
     const presetEl = document.getElementById("global-preset-select");
     if (presetEl) presetEl.value = "muse_70d";
 
-    proj.characters = (bd.characters || []).map((c, i) => ({
+    let rawChars = (bd.characters || []).map((c, i) => ({
       id: uid("char"),
       tag: c.tag || `char_${i + 1}`,
       name: c.name || `Nhân vật ${i + 1}`,
@@ -1095,6 +1134,32 @@ async function runAutoEmotionalFilm() {
       imageUrl: "",
       status: "idle",
     }));
+
+    if (rawChars.length === 0) {
+      rawChars = [
+        {
+          id: uid("char"),
+          tag: "char_1",
+          name: mainCharacterHint ? mainCharacterHint.split("-")[0].trim() : "Nhân vật chính",
+          role: "Nhân vật chính",
+          appearance: mainCharacterHint || "Nhân vật chính xuyên suốt bộ phim",
+          imagePrompt: mainCharacterHint || "Chân dung điện ảnh nhân vật chính",
+          imageUrl: "",
+          status: "idle",
+        },
+      ];
+    }
+
+    const mainChar = rawChars.find((c) => c.tag === "char_1") || rawChars[0];
+    mainChar.tag = "char_1";
+    if (uploadedMainUrl) {
+      mainChar.imageUrl = uploadedMainUrl;
+      mainChar.status = "ready";
+    }
+
+    // In random-NPC modes, keep only the protagonist in the Bible so NPCs cost 0đ and spawn organically per shot
+    proj.characters = npcMode === "draw_all_bible" ? rawChars : [mainChar];
+    const validCharTagSet = new Set(proj.characters.map((c) => c.tag));
 
     proj.locations = (bd.locations || []).map((l, i) => ({
       id: uid("loc"),
@@ -1108,6 +1173,8 @@ async function runAutoEmotionalFilm() {
 
     proj.shots = (bd.shots || []).map((s, i) => {
       const mode = s.workflowMode === "i2v" ? "i2v" : "multi_ref";
+      const rawTags = Array.isArray(s.characterTags) ? s.characterTags : [];
+      const filteredCharTags = rawTags.filter((t) => validCharTagSet.has(t));
       return {
         id: uid("shot"),
         emotionalBeat: s.emotionalBeat || `Cảnh ${i + 1}`,
@@ -1118,7 +1185,7 @@ async function runAutoEmotionalFilm() {
         duration: Number(s.duration) || defaultShotDur,
         quality: "720p",
         enableAudio: true,
-        characterTags: Array.isArray(s.characterTags) ? s.characterTags : [],
+        characterTags: filteredCharTags,
         locationTag: s.locationTag || "",
         startFrameUrl: "",
         endFrameUrl: "",
@@ -1140,19 +1207,30 @@ async function runAutoEmotionalFilm() {
     renderAll();
 
     const totalSec = proj.shots.reduce((acc, s) => acc + (Number(s.duration) || 5), 0);
-    showToast(
-      `Đã sáng tác xong "${proj.title}" (${proj.shots.length} cảnh · ${totalSec} giây · gắn sẵn Muse 70đ)!`,
-      "success"
-    );
     refreshWalletBalance(true);
 
-    // Optional 1-click Auto Character & Location Reference Drawing (160 đ/image via Muse Image)
-    if (autoDrawBible && (proj.characters.length > 0 || proj.locations.length > 0)) {
-      btn.textContent = `Đang tự vẽ ${proj.characters.length + proj.locations.length} ảnh gốc Nhân vật & Bối cảnh (160 đ/ảnh)...`;
-      showToast("Đang vẽ ảnh gốc khoá mặt Nhân vật & Bối cảnh bằng Muse Image (160 đ/ảnh)...", "info");
+    // Determine which Bible reference images actually need to be drawn via Muse Image (160 đ/image)
+    const charsToDraw =
+      npcMode === "draw_all_bible"
+        ? proj.characters.filter((c) => !c.imageUrl)
+        : !mainChar.imageUrl
+        ? [mainChar]
+        : [];
+
+    const locsToDraw =
+      npcMode === "draw_all_bible"
+        ? proj.locations.filter((l) => !l.imageUrl)
+        : npcMode === "main_plus_loc"
+        ? proj.locations.slice(0, 1).filter((l) => !l.imageUrl)
+        : [];
+
+    const totalToDraw = charsToDraw.length + locsToDraw.length;
+    if (totalToDraw > 0) {
+      btn.textContent = `Đang tự vẽ ${totalToDraw} ảnh mẫu tham chiếu (160 đ/ảnh)...`;
+      showToast(`Đang tạo ${totalToDraw} ảnh mẫu bằng Muse Image (160 đ/ảnh)...`, "info");
 
       await Promise.all([
-        ...proj.characters.map(async (c) => {
+        ...charsToDraw.map(async (c) => {
           c.status = "rendering";
           renderBibleTab();
           try {
@@ -1165,7 +1243,7 @@ async function runAutoEmotionalFilm() {
             c.status = "idle";
           }
         }),
-        ...proj.locations.map(async (l) => {
+        ...locsToDraw.map(async (l) => {
           l.status = "rendering";
           renderBibleTab();
           try {
@@ -1179,11 +1257,22 @@ async function runAutoEmotionalFilm() {
           }
         }),
       ]);
+    }
 
-      scheduleSave(true);
-      renderAll();
-      switchTab("storyboard");
-      showToast("Đã khoá xong mặt Nhân vật & Bối cảnh! Bấm 'Render các cảnh chưa dựng' để xuất phim.", "success");
+    scheduleSave(true);
+    renderAll();
+    switchTab("storyboard");
+
+    if (uploadedMainUrl && totalToDraw === 0) {
+      showToast(
+        `Đã sáng tác "${proj.title}" (${proj.shots.length} cảnh · ${totalSec}s · Muse 70đ)! Đã khoá mặt ảnh NV chính & NPC ngẫu nhiên 0đ.`,
+        "success"
+      );
+    } else {
+      showToast(
+        `Đã sẵn sàng "${proj.title}" (${proj.shots.length} cảnh · ${totalSec}s · Muse 70đ)! Bấm "Render các cảnh chưa dựng" để xuất phim.`,
+        "success"
+      );
     }
   } catch (err) {
     showToast(err.message, "error");
@@ -1563,6 +1652,55 @@ function bindEvents() {
   });
   document.getElementById("btn-run-ai-breakdown").addEventListener("click", runAiScriptBreakdown);
   document.getElementById("btn-auto-emotional-film").addEventListener("click", runAutoEmotionalFilm);
+
+  // 1-Click Protagonist Photo Upload & Lock bindings
+  const protFileInput = document.getElementById("input-protagonist-file");
+  const protAvatarBox = document.getElementById("protagonist-avatar-box");
+  if (protAvatarBox && protFileInput) {
+    protAvatarBox.style.cursor = "pointer";
+    protAvatarBox.addEventListener("click", () => protFileInput.click());
+  }
+
+  protFileInput?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = "";
+
+    if (!hasEffectiveApiKey()) {
+      openModal("modal-wallet");
+      showToast("Hãy nhập KIXA API Key trước để tải ảnh Nhân vật chính lên máy chủ.", "info");
+      return;
+    }
+
+    const statusEl = document.getElementById("protagonist-status-note");
+    if (statusEl) {
+      statusEl.textContent = "Đang tải ảnh Nhân vật chính lên máy chủ KIXA...";
+      statusEl.style.color = "var(--accent-gold)";
+    }
+
+    try {
+      const uploadedUrl = await uploadBlobToKixa(file, file.name || "protagonist.jpg");
+      state.protagonistImageUrl = uploadedUrl;
+      localStorage.setItem("bach_protagonist_url", uploadedUrl);
+      renderProtagonistBar();
+      showToast("Đã tải & khoá mặt Nhân vật chính! Bấm 'Tự Động Sáng Tác' để bắt đầu.", "success");
+    } catch (err) {
+      renderProtagonistBar();
+      showToast(err.message, "error");
+    }
+  });
+
+  document.getElementById("btn-clear-protagonist")?.addEventListener("click", () => {
+    state.protagonistImageUrl = "";
+    localStorage.removeItem("bach_protagonist_url");
+    renderProtagonistBar();
+    showToast("Đã bỏ ảnh Nhân vật chính.", "info");
+  });
+
+  document.getElementById("auto-main-char-desc")?.addEventListener("input", (e) => {
+    state.protagonistHint = e.target.value;
+    localStorage.setItem("bach_protagonist_hint", state.protagonistHint);
+  });
 
   // Wallet & Cloud Sync Modal
   document.getElementById("btn-open-wallet").addEventListener("click", () => {
