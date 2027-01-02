@@ -423,25 +423,64 @@ async function handleAiAutoEmotionalFilm(request, apiKey) {
 
   const {
     theme = "random_touching",
-    pacingPlan = "90s_cinema",
+    pacingPlan = "90s_cn_seamless",
     customHint = "",
     mainCharacterHint = "",
     hasUploadedMainImage = false,
     mainCharacterImageUrl = "",
-    npcMode = "main_only_random_npc",
+    npcMode = "main_plus_loc",
+    cnPromptMode = true,
     aspectRatio = "9:16",
     visualStyle = "Điện ảnh 35mm chân thực, ánh sáng chiều sâu Kodak Vision3 500T, hạt phim tự nhiên",
     llmModel = "deepseek/deepseek-v4.1-flash-1214",
   } = payload;
 
   const PACING_CONFIGS = {
-    "60s_70d": { targetSeconds: 60, shotCount: 20, shotDuration: 3, label: "60 giây (20 cảnh × 3s · đúng gói 70 đ/cảnh)" },
-    "75s_120d": { targetSeconds: 75, shotCount: 15, shotDuration: 5, label: "75 giây (15 cảnh × 5s · 120 đ/cảnh)" },
-    "90s_cinema": { targetSeconds: 96, shotCount: 12, shotDuration: 8, label: "1 phút 36 giây (12 cảnh × 8s · 190 đ/cảnh)" },
-    "120s_epic": { targetSeconds: 120, shotCount: 15, shotDuration: 8, label: "2 phút (15 cảnh × 8s · 190 đ/cảnh)" },
+    "90s_cn_seamless": {
+      targetSeconds: 90,
+      shotCount: 6,
+      shotDuration: 15,
+      multiCut: true,
+      label: "1 phút 30 giây · Chuẩn AI短剧 Trung Quốc mượt liền mạch (6 cảnh dài × 15s tự chuyển góc · ~2.040 đ)",
+    },
+    "120s_cn_seamless": {
+      targetSeconds: 120,
+      shotCount: 8,
+      shotDuration: 15,
+      multiCut: true,
+      label: "2 phút · Chuẩn AI短剧 Trung Quốc trọn bộ (8 cảnh dài × 15s tự chuyển góc · ~2.720 đ)",
+    },
+    "90s_cinema": {
+      targetSeconds: 96,
+      shotCount: 12,
+      shotDuration: 8,
+      multiCut: false,
+      label: "1 phút 36 giây (12 cảnh × 8s · 190 đ/cảnh)",
+    },
+    "60s_70d": {
+      targetSeconds: 60,
+      shotCount: 20,
+      shotDuration: 3,
+      multiCut: false,
+      label: "60 giây (20 cảnh × 3s · đúng gói 70 đ/cảnh)",
+    },
+    "75s_120d": {
+      targetSeconds: 75,
+      shotCount: 15,
+      shotDuration: 5,
+      multiCut: false,
+      label: "75 giây (15 cảnh × 5s · 120 đ/cảnh)",
+    },
+    "120s_epic": {
+      targetSeconds: 120,
+      shotCount: 15,
+      shotDuration: 8,
+      multiCut: false,
+      label: "2 phút (15 cảnh × 8s · 190 đ/cảnh)",
+    },
   };
 
-  const plan = PACING_CONFIGS[pacingPlan] || PACING_CONFIGS["90s_cinema"];
+  const plan = PACING_CONFIGS[pacingPlan] || PACING_CONFIGS["90s_cn_seamless"];
   const themeEntry = STORY_THEMES[theme] || STORY_THEMES.random_touching;
   const arcGuide = getGenreArcGuide(themeEntry.group);
 
@@ -449,59 +488,80 @@ async function handleAiAutoEmotionalFilm(request, apiKey) {
     npcMode === "draw_all_bible"
       ? `- Xây dựng 1 Nhân vật chính (BẮT BUỘC tag là "char_1") và 1–2 Nhân vật phụ có "tag" riêng ("char_2", "char_3") để vẽ ảnh mẫu.`
       : `- CHẾ ĐỘ 1 ẢNH NHÂN VẬT CHÍNH + NHÂN VẬT PHỤ NGẪU NHIÊN (TIẾT KIỆM TỐI ĐA):
-  + Trong mảng "characters", phần tử ĐẦU TIÊN BẮT BUỘC có "tag": "char_1" là NHÂN VẬT CHÍNH (người dùng đã upload ảnh thật của nhân vật chính này). Hãy gắn "characterTags": ["char_1"] vào mọi cảnh quay có Nhân vật chính xuất hiện!
-  + Nếu nhân vật chính xuyên không về cổ đại hoặc thức tỉnh Hệ Thống nhưng ảnh gốc mặc đồ hiện đại, hãy mô tả khéo léo trong "actionPrompt" (VD: giữ nguyên khuôn mặt của nhân vật chính @Image1, khoác thêm áo choàng cổ trang / hiệu ứng linh khí / giao diện Hệ thống hologram xanh trước mặt).
-  + TẤT CẢ CÁC NHÂN VẬT KHÁC (nhân vật phụ, phản diện, người qua đường, quan lại, trưởng lão...) KHÔNG CẦN khoá ảnh mẫu — KHÔNG đưa tag của nhân vật phụ vào "characterTags" của shot, mà hãy MÔ TẢ TRỰC TIẾP ngoại hình ngẫu nhiên sinh động của họ ngay trong câu "actionPrompt" của cảnh đó (VD: "một lão quản gia râu bạc mặc áo gấm tối màu", "gã thanh niên kiêu ngạo mặc vest trắng") để model Muse Video tự sinh nhân vật phụ ngẫu nhiên tự nhiên!`;
+  + Trong mảng "characters", CHỈ TẠO DUY NHẤT 1 phần tử có "tag": "char_1" là NHÂN VẬT CHÍNH. Hãy gắn "characterTags": ["char_1"] vào các cảnh quay có Nhân vật chính xuất hiện!
+  + Nếu nhân vật chính xuyên không về cổ đại hoặc thức tỉnh Hệ Thống nhưng ảnh gốc mặc đồ hiện đại, hãy mô tả khéo léo giữ nguyên gương mặt @Image1 và đồng nhất trang phục xuyên suốt các cảnh.
+  + TẤT CẢ CÁC NHÂN VẬT PHỤ KHÁC: KHÔNG tạo trong mảng "characters" và KHÔNG đưa vào "characterTags". Thay vào đó, cố định 1 mô tả ngoại hình ngắn gọn nhất quán cho nhân vật phụ đó và nhắc lại y hệt trong "actionPrompt" mỗi cảnh họ xuất hiện (VD: "lão quản gia râu bạc mặc áo gấm xám tro đứng bên phải khung hình").`;
 
-  const systemPrompt = `Bạn là Đạo diễn & Biên kịch Phim ngắn AI hàng đầu Việt Nam (chuyên trị các dòng phim ngắn 1–2 phút triệu view: Hệ Thống nghịch tập, Xuyên không/Trọng sinh, Phim ý nghĩa nhân quả và Phim cảm động chạm lòng trắc ẩn).
+  const multiCutRule = plan.multiCut
+    ? `- KỸ THUẬT CẢNH DÀI 15 GIÂY ĐA GÓC NỘI BỘ CHUẨN AI短剧 TRUNG QUỐC (CHỐNG KHỰNG GIẬT TUYỆT ĐỐI):
+  + Vì mỗi cảnh dài ${plan.shotDuration} giây, hãy viết "actionPrompt" theo công thức 3 nhịp chuyển góc mượt liên hoàn ngay trong cùng 1 video (để model Muse Video 2 tự chuyển góc mượt bên trong không cần cắt ghép thủ công):
+    "[0-5s · Thiết lập không gian & đà chuyển động]: ... [5-10s · Chuyển góc cận trung diễn xuất & tương tác]: ... [10-15s · Đẩy cận đặc tả biểu cảm ánh mắt / cao trào cảm xúc]: ..."`
+    : `- KỸ THUẬT NỐI CẢNH MƯỢT MATCH-ON-ACTION (CHỐNG ĐỨNG HÌNH ĐẦU/CUỐI CẢNH):
+  + Mỗi cảnh (${plan.shotDuration} giây) BẮT BUỘC mở đầu khi nhân vật & máy quay ĐANG TRONG ĐÀ CHUYỂN ĐỘNG MỀM (动态起幅 - In-motion entry, tuyệt đối không đứng đơ chờ diễn ở giây đầu) và kết thúc có nhịp thở tự nhiên khớp hướng nhìn/tư thế với đầu cảnh kế tiếp (顺滑落幅 - Smooth action bridge).`;
+
+  const systemPrompt = `Bạn là Tổng Đạo diễn & Chuyên gia Prompt Phim ngắn AI (AI短剧 / AI漫剧) chuẩn studio Trung Quốc & Việt Nam, bậc thầy tạo phim ngắn 1–2 phút đồng nhất bối cảnh 100%, chuyển động mượt mà không khựng giật, xem liền một mạch không cần hậu kỳ cắt gọt lại.
 
 NHIỆM VỤ:
-Tự sáng tác hoàn chỉnh một kịch bản phim ngắn dài ~${plan.targetSeconds} giây (gồm ĐÚNG ${plan.shotCount} cảnh quay, mỗi cảnh dài ${plan.shotDuration} giây), tối ưu cho model video AI "Muse Video 2 · SV1" (có sẵn âm thanh tự động).
+Tự sáng tác hoàn chỉnh kịch bản phim ngắn dài ~${plan.targetSeconds} giây (gồm ĐÚNG ${plan.shotCount} cảnh quay, mỗi cảnh dài ${plan.shotDuration} giây), tối ưu tuyệt đối cho model "Muse Video 2 · SV1" (có âm thanh & lời thoại tự động).
 
 ${arcGuide}
 
-QUY TẮC NHÂN VẬT CHÍNH & NHÂN VẬT PHỤ NGẪU NHIÊN:
+5 QUY TẮC VÀNG ĐỒNG NHẤT BỐI CẢNH & CHỐNG KHỰNG GIẬT CHUẨN STUDIO TRUNG QUỐC (BẮT BUỘC TUÂN THỦ):
+1. KHOÁ BỐI CẢNH TỐI GIẢN (MASTER SCENE LOCK):
+   - Toàn bộ phim CHỈ ĐƯỢC DÙNG TỐI ĐA 1 BỐI CẢNH CHÍNH DUY NHẤT ("loc_1") — hoặc tối đa 2 bối cảnh ("loc_1", "loc_2") NẾU VÀ CHỈ NẾU cốt truyện bắt buộc nhảy thời không (như Xuyên không hiện đại -> cổ đại). Tuyệt đối KHÔNG bày ra 3–5 bối cảnh vụn vặt làm phim bị nhảy nền loạn xạ!
+   - Trường "imagePrompt" của mỗi bối cảnh phải tả cực kỳ chi tiết: bố cục kiến trúc cố định, vật dụng đặc trưng ở tiền cảnh/hậu cảnh, hướng nguồn sáng chính, nhiệt độ màu, tuyệt đối KHÔNG CÓ NGƯỜI (empty master environment plate) để làm ảnh mỏ neo khoá không gian @Image2 cho mọi cảnh!
+2. HẰNG SỐ ÁNH SÁNG & QUY TẮC TRỤC 180 ĐỘ ("sceneContinuityAnchor"):
+   - Tạo trường "sceneContinuityAnchor" cố định quy tắc thị giác cho toàn bộ các cảnh: hướng nguồn sáng chính (VD: ánh đèn vàng ấm 3200K chiếu xiên 45 độ từ trái sang phải), tông màu phim, và QUY TẮC TRỤC 180 ĐỘ (VD: Nhân vật chính luôn đứng/ngồi phía bên trái hướng mặt sang phải; nhân vật phụ đối diện luôn ở phía bên phải hướng sang trái) để khi nối các cảnh không bao giờ bị lật trục gây giật mắt!
+3. CÔNG THỨC VẬN MÁY ĐƠN TRỤC ÊM MƯỢT (单一丝滑运镜):
+   - Trường "camera" của mỗi cảnh CHỈ dùng ĐÚNG 1 chuyển động máy êm tốc độ đều (VD: "Trung cảnh 35mm f/1.4 — Dolly push-in đẩy chậm đều vào nhân vật", "Góc qua vai (OTS) 50mm — Pan ngang cực nhẹ mượt mà", "Cận cảnh 85mm xóa phông — Máy khóa tĩnh ổn định"). CẤM xoay lắc máy hỗn loạn!
+${multiCutRule}
+5. THẺ KỸ THUẬT ĐIỆN ẢNH GỐC TRUNG QUỐC ("cnCinemaTag"):
+   - Vì bộ máy tạo video được huấn luyện sâu trên thuật ngữ điện ảnh Trung Hoa, ở mỗi shot hãy sinh kèm trường "cnCinemaTag" (1 dòng ngắn bằng tiếng Trung chuẩn studio AI短剧 khớp với cảnh đó, bắt buộc chứa các từ khóa chống khựng giật & giữ nguyên bối cảnh như: "电影级丝滑连续运镜，动态自然起幅无卡顿，空间结构与背景陈设严格一致，光影色温稳定无闪烁，浅景深真实物理动态，人物面部微表情自然细腻").
+
+QUY TẮC NHÂN VẬT CHÍNH & NHÂN VẬT PHỤ:
 ${npcRule}
-- Tất cả các cảnh dùng "workflowMode": "multi_ref" (khi có Nhân vật chính char_1) hoặc "i2v" (cho đại cảnh không có Nhân vật chính) để chạy mượt 100% trên Muse Video 2 SV1 siêu rẻ.
-- Nếu là chủ đề HỆ THỐNG: Trong các cảnh Hệ thống xuất hiện, hãy mô tả rõ hiệu ứng thị giác trong "actionPrompt" (VD: "bảng giao diện hologram ánh sáng xanh lam bán trong suốt hiện lơ lửng trước mặt nhân vật chính") và ghi câu thông báo '[Ting! ...]' vào "dialogue" + tiếng chuông điện tử vào "soundCue".
+- Tất cả các cảnh dùng "workflowMode": "multi_ref" để khoá đồng thời mặt Nhân vật chính (@Image1) và Bối cảnh gốc (@Image2) trên Muse Video 2 SV1.
+- Nếu là chủ đề HỆ THỐNG: Mô tả rõ bảng giao diện hologram ánh sáng xanh lam bán trong suốt lơ lửng cố định trước mặt nhân vật chính và ghi thông báo '[Ting! ...]' vào "dialogue" + âm thanh chuông điện tử vào "soundCue".
 
 YÊU CẦU ĐỊNH DẠNG:
 Chỉ trả về DUY NHẤT 1 JSON object hợp lệ (không giải thích ngoài JSON):
 {
   "title": "Tên phim ngắn cuốn hút",
   "logline": "Tóm tắt cốt truyện trong 2 câu",
-  "emotionalHook": "Câu caption thu hút + 5 hashtag chuẩn viral TikTok/Reels/Shorts phù hợp thể loại phim",
+  "emotionalHook": "Câu caption thu hút + 5 hashtag chuẩn viral TikTok/Reels/Shorts",
   "moralMessage": "Thông điệp ý nghĩa hoặc câu chốt cực chất cuối phim",
+  "sceneContinuityAnchor": "Khoá không gian & trục 180 độ toàn phim: Nguồn sáng chính cố định từ hướng..., nhiệt độ màu..., Nhân vật chính giữ trục bên trái khung hình nhìn sang phải, ống kính điện ảnh 35mm/50mm f/1.4, màu sắc và vật dụng hậu cảnh giữ nguyên tuyệt đối.",
   "characters": [
     {
       "tag": "char_1",
       "name": "Tên Nhân vật chính",
       "role": "Nhân vật chính (Khớp với ảnh người dùng tải lên)",
-      "appearance": "Mô tả ngoại hình Nhân vật chính đồng nhất xuyên suốt phim",
-      "imagePrompt": "Prompt chân dung Nhân vật chính (${visualStyle}), tỷ lệ ${aspectRatio}, không chữ"
+      "appearance": "Mô tả ngoại hình & trang phục Nhân vật chính cố định 100% xuyên suốt mọi cảnh",
+      "imagePrompt": "Prompt chân dung Nhân vật chính (${visualStyle}), tỷ lệ ${aspectRatio}, ánh sáng đồng nhất, không chữ"
     }
   ],
   "locations": [
     {
       "tag": "loc_1",
-      "name": "Tên bối cảnh chính",
-      "atmosphere": "Ánh sáng, thời đại, không khí",
-      "imagePrompt": "Prompt vẽ bối cảnh không có người (${visualStyle}), tỷ lệ ${aspectRatio}, không chữ"
+      "name": "Tên bối cảnh chính cố định",
+      "atmosphere": " Bố cục không gian cố định, vật dụng đặc trưng, hướng ánh sáng chính, màu sắc chủ đạo",
+      "imagePrompt": "Master establishing empty scene plate (${visualStyle}), mô tả cực rõ kiến trúc, đồ vật cố định, hướng sáng, tỷ lệ ${aspectRatio}, hoàn toàn không có người, không chữ, 电影级空镜场景概念图，光影稳定"
     }
   ],
   "shots": [
     {
       "shotNumber": 1,
-      "emotionalBeat": "Hồi 1 · Mở đầu kịch tính",
+      "emotionalBeat": "Hồi 1 · Mở đầu cuốn hút",
       "title": "Tên ngắn của cảnh",
       "workflowMode": "multi_ref",
-      "camera": "Cỡ cảnh & chuyển động máy điện ảnh",
+      "camera": "Cỡ cảnh + Tiêu cự ống kính + 1 chuyển động máy êm đều duy nhất",
       "duration": ${plan.shotDuration},
       "characterTags": ["char_1"],
       "locationTag": "loc_1",
-      "actionPrompt": "Mô tả thật chi tiết diễn xuất của Nhân vật chính, ngoại hình ngẫu nhiên của các nhân vật phụ xuất hiện chung trong khung hình (nếu có), hiệu ứng ánh sáng/hologram/cổ trang và hành động cụ thể trong ${plan.shotDuration} giây.",
-      "dialogue": "Lời thoại, tiếng Hệ thống '[Ting!...]' hoặc lời dẫn chuyện ngắn gọn đắt giá (để rỗng nếu cảnh không thoại)",
-      "soundCue": "Âm thanh môi trường / hiệu ứng âm thanh & nhạc nền phù hợp thể loại"
+      "actionPrompt": "Mô tả chi tiết theo công thức AI短剧: mở cảnh đang có đà chuyển động mềm (không đứng đơ), vị trí nhân vật khớp trục 180 độ trong đúng không gian loc_1, ngoại hình cố định của nhân vật phụ (nếu có), diễn biến mượt mà đến giây thứ ${plan.shotDuration}.",
+      "cnCinemaTag": "${cnPromptMode ? "电影级丝滑连续运镜，动态自然起幅无卡顿，空间结构与背景陈设严格保持一致，光影稳定无闪烁，真实物理动态" : ""}",
+      "dialogue": "Lời thoại tiếng Việt tự nhiên, tiếng Hệ thống '[Ting!...]' hoặc lời dẫn ngắn gọn (để rỗng nếu không thoại)",
+      "soundCue": "Âm thanh môi trường đồng nhất xuyên suốt bối cảnh + nhạc nền cảm xúc"
     }
   ]
 }`;
@@ -514,7 +574,7 @@ ${
     ? "Người dùng đã tải lên ảnh Nhân vật chính (char_1). Nếu đọc được ảnh đính kèm, hãy đặt tên và mô tả giới tính/độ tuổi/ngoại hình char_1 khớp với người trong ảnh!"
     : "Hãy tự thiết kế Nhân vật chính (char_1) thật cuốn hút và phù hợp câu chuyện."
 }
-${customHint ? `Yêu cầu / Chi tiết bổ sung từ người dùng: ${String(customHint).trim()}` : "Hãy tự do sáng tạo tình tiết mới lạ, lôi cuốn từ giây đầu tiên tới giây cuối cùng."}
+${customHint ? `Yêu cầu / Chi tiết bổ sung từ người dùng: ${String(customHint).trim()}` : "Hãy tự do sáng tạo tình tiết mới lạ, lôi cuốn từ giây đầu tiên tới giây cuối cùng, ưu tiên diễn ra trọn vẹn trong 1 bối cảnh chính sâu sắc để không gian đồng nhất tuyệt đối."}
 Thời lượng & Nhịp dựng: ${plan.label} (Tạo ĐÚNG ${plan.shotCount} shots, mỗi shot ${plan.shotDuration} giây, tổng ~${plan.targetSeconds} giây).
 Tỷ lệ khung hình: ${aspectRatio}.
 Phong cách hình ảnh: ${visualStyle}.`;
@@ -634,8 +694,12 @@ async function handleAiEnhancePrompt(request, apiKey) {
       messages: [
         {
           role: "system",
-          content: `Bạn là Đạo diễn Hình ảnh (DOP) chuyên viết prompt tạo video AI điện ảnh trên KIXA (Seedance 2.6, Kling 4.5, Wan 3.0, Muse Video 2).
-Hãy nâng cấp mô tả cảnh quay thành 1 đoạn prompt tiếng Việt giàu hình ảnh điện ảnh (cỡ cảnh, chuyển động máy quay mượt, ánh sáng, chất liệu, biểu cảm tự nhiên, âm thanh/thoại nếu có).
+          content: `Bạn là Đạo diễn Hình ảnh (DOP) chuẩn studio AI短剧 Trung Quốc chuyên viết prompt tạo video AI điện ảnh mượt liền mạch trên Muse Video 2, Seedance 2.6, Kling 4.5, Wan 3.0.
+Hãy nâng cấp mô tả cảnh quay thành 1 đoạn prompt chuẩn công thức chống khựng giật & khoá chặt bối cảnh:
+1. Mở cảnh đang có sẵn đà chuyển động tự nhiên (动态起幅 - In-motion entry, không đứng đơ ở giây đầu).
+2. Chỉ dùng 1 trục chuyển động máy êm đều (dolly push-in chậm / tracking ngang mượt / khóa máy xóa phông f/1.4).
+3. Khóa chặt bố cục kiến trúc, đồ vật hậu cảnh và hướng ánh sáng đồng nhất, diễn tả vi biểu cảm gương mặt sống động.
+4. Kết thúc đoạn prompt bằng 1 cụm thẻ kỹ thuật tiếng Trung chuẩn AI短剧: "[电影级丝滑连续运镜，动态自然起幅无卡顿，空间结构与背景严格一致，光影稳定无闪烁，真实物理动态]".
 ${mentionGuide}
 Chỉ trả về đúng nội dung prompt đã nâng cấp, không giải thích thêm, không đặt trong dấu ngoặc kép.`,
         },

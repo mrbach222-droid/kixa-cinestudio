@@ -1,11 +1,11 @@
-const CACHE_NAME = "bachstudio-v7";
+const CACHE_NAME = "bachstudio-v8";
 const SHELL_ASSETS = [
   "/",
   "/index.html",
-  "/styles.css?v=7",
-  "/app.js?v=7",
-  "/kixa-router.js?v=7",
-  "/film-exporter.js?v=7",
+  "/styles.css?v=8",
+  "/app.js?v=8",
+  "/kixa-router.js?v=8",
+  "/film-exporter.js?v=8",
   "/manifest.webmanifest",
   "/assets/icon.svg",
 ];

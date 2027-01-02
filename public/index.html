@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=7" />
+  <link rel="stylesheet" href="/styles.css?v=8" />
 </head>
 <body>
   <div class="app-shell">
@@ -148,21 +148,23 @@
             </div>
 
             <div class="field-group">
-              <label for="auto-pacing-plan">Thời lượng phim &amp; Ngân sách Muse SV1</label>
+              <label for="auto-pacing-plan">Thời lượng &amp; Kỹ thuật chống khựng giật (Muse SV1)</label>
               <select id="auto-pacing-plan" class="input-select">
-                <option value="90s_cinema" selected>~1 Phút 35s · Điện ảnh sâu lắng (12 cảnh × 8s · ~2.280 đ cả phim)</option>
-                <option value="60s_70d">1 Phút · Đúng gói 70 đ/cảnh (20 cảnh × 3s · ~1.400 đ cả phim)</option>
+                <option value="90s_cn_seamless" selected>1 Phút 30s · Chuẩn Phim TQ Mượt Liền Mạch (6 cảnh dài × 15s tự chuyển góc · ~2.040 đ)</option>
+                <option value="120s_cn_seamless">2 Phút · Chuẩn Phim TQ Trọn Bộ (8 cảnh dài × 15s tự chuyển góc · ~2.720 đ)</option>
+                <option value="90s_cinema">~1 Phút 35s · Điện ảnh 12 cảnh (12 cảnh × 8s · ~2.280 đ cả phim)</option>
                 <option value="75s_120d">1 Phút 15s · Nhịp vừa phải (15 cảnh × 5s · ~1.800 đ cả phim)</option>
-                <option value="120s_epic">2 Phút · Kể chuyện trọn vẹn (15 cảnh × 8s · ~2.850 đ cả phim)</option>
+                <option value="60s_70d">1 Phút · Đúng gói 70 đ/cảnh (20 cảnh × 3s · ~1.400 đ cả phim)</option>
+                <option value="120s_epic">2 Phút · 15 cảnh (15 cảnh × 8s · ~2.850 đ cả phim)</option>
               </select>
             </div>
 
             <div class="field-group">
-              <label for="auto-npc-mode">Chế độ Nhân vật phụ &amp; Bối cảnh</label>
+              <label for="auto-npc-mode">Khoá đồng nhất Bối cảnh &amp; Nhân vật phụ</label>
               <select id="auto-npc-mode" class="input-select">
-                <option value="main_only_random_npc" selected>Chỉ khoá mặt NV Chính · Nhân vật phụ ngẫu nhiên (0 đ tạo ảnh phụ)</option>
-                <option value="main_plus_loc">Khoá NV Chính + Vẽ 1 ảnh Bối cảnh (160 đ) · Nhân vật phụ ngẫu nhiên</option>
-                <option value="draw_all_bible">Tự vẽ ảnh mẫu cho mọi Nhân vật &amp; Bối cảnh chưa có ảnh (160 đ/ảnh)</option>
+                <option value="main_plus_loc" selected>Khoá Kép Chuẩn TQ: Ảnh NV Chính + Tự vẽ Bối cảnh gốc (160 đ) · NPC ngẫu nhiên 0 đ</option>
+                <option value="main_only_random_npc">Chỉ khoá mặt NV Chính (0 đ ảnh phụ · Bối cảnh tự do theo mô tả)</option>
+                <option value="draw_all_bible">Khoá toàn bộ: Tự vẽ ảnh mọi Nhân vật &amp; Bối cảnh (160 đ/ảnh)</option>
               </select>
             </div>
 
@@ -173,7 +175,7 @@
           </div>
 
           <div class="composer-footer-row">
-            <span class="field-hint" style="margin:0">Mẹo: Tải ảnh Nhân vật chính ở trên rồi bấm nút bên phải — các nhân vật phụ trong phim sẽ tự động xuất hiện ngẫu nhiên tự nhiên không tốn thêm tiền tạo ảnh!</span>
+            <span class="field-hint" style="margin:0">Công thức Studio AI短剧 Trung Quốc đã BẬT: Khoá Kép @Image1 (NV Chính) + @Image2 (Bối cảnh gốc 160đ) + Cảnh dài 15s tự chuyển góc mượt bên trong giúp xem liền 1 mạch không cần edit lại!</span>
             <button type="button" id="btn-auto-emotional-film" class="btn btn-primary">
               Tự Động Sáng Tác Phim 1–2 Phút (Muse 70đ)
             </button>
@@ -311,8 +313,9 @@
           </div>
           <div class="command-buttons">
             <button type="button" id="btn-add-shot" class="btn btn-secondary btn-sm">+ Thêm Cảnh</button>
-            <button type="button" id="btn-estimate-all" class="btn btn-ghost btn-sm">Báo giá chính xác toàn phim</button>
-            <button type="button" id="btn-render-pending" class="btn btn-primary btn-sm">Render các cảnh chưa dựng</button>
+            <button type="button" id="btn-estimate-all" class="btn btn-ghost btn-sm">Báo giá toàn phim</button>
+            <button type="button" id="btn-render-seamless-chain" class="btn btn-secondary btn-sm" title="Render tuần tự từng cảnh và tự trích khung hình cuối của cảnh trước để khoá nối cảnh sau mượt không giật">Render Nối Liền Mạch (Chống Giật)</button>
+            <button type="button" id="btn-render-pending" class="btn btn-primary btn-sm">Render Nhanh Song Song</button>
           </div>
         </div>
 
@@ -547,6 +550,6 @@
   <!-- Toast Notification Container -->
   <div class="toast-stack" id="toast-stack" role="status" aria-live="polite"></div>
 
-  <script type="module" src="/app.js?v=7"></script>
+  <script type="module" src="/app.js?v=8"></script>
 </body>
 </html>

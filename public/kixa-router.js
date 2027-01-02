@@ -5,12 +5,16 @@
  */
 
 export const WORKFLOW_MODES = [
-  { id: "multi_ref", label: "Đồng nhất Nhân vật & Bối cảnh (Multi-Ref)" },
+  { id: "multi_ref", label: "Khoá Kép NV & Bối Cảnh Chuẩn TQ (Multi-Ref)" },
+  { id: "extend", label: "Nối Tiếp Liền Mạch Từ Video Trước (Extend)" },
   { id: "i2v", label: "Từ Ảnh Mở Đầu (First Frame / I2V)" },
   { id: "start_end", label: "Nối Mượt Đầu – Cuối (Start & End Frame)" },
   { id: "lipsync", label: "Nhân Vật Thoại Khớp Môi (Lip-Sync)" },
   { id: "t2v", label: "Từ Mô Tả Văn Bản (Text-to-Video)" },
 ];
+
+export const DEFAULT_CN_CONTINUITY_TAG =
+  "电影级丝滑连续运镜，动态自然起幅无卡顿，动作顺滑衔接，空间结构与背景陈设严格保持一致，光影色温稳定无闪烁，电影感浅景深，真实物理动态";
 
 export function detectMentionStyle(model) {
   const fullDesc = (model?.params || []).map((p) => p.description || "").join(" ");
@@ -65,6 +69,10 @@ export function analyzeModelCapabilities(model) {
     paramMap.has("audio_url") ||
     paramMap.has("audio_file_urls");
 
+  const supportsExtend =
+    modeValues.has("extend") ||
+    (paramMap.has("video_url") && (fullDesc.includes("kéo dài") || fullDesc.includes("extend")));
+
   return {
     isImage,
     supportsMultiRef:
@@ -76,6 +84,7 @@ export function analyzeModelCapabilities(model) {
         (paramMap.get("image_urls")?.max_files || paramMap.get("reference_image_urls")?.max_files || 10) > 2),
     supportsI2V: hasSingleImage || hasImageUrls || modeValues.has("i2v"),
     supportsStartEnd: hasEndImage,
+    supportsExtend,
     isLipSync,
     hasNativeAudio,
     acceptsAudioRef,
@@ -266,22 +275,32 @@ export function collectShotReferenceAssets(shot, project) {
   const chars = project?.characters || [];
   const locs = project?.locations || [];
 
-  if (shot.startFrameUrl) {
+  const isMultiRef = !shot.workflowMode || shot.workflowMode === "multi_ref";
+
+  if (!isMultiRef && shot.startFrameUrl) {
     refs.push({ url: shot.startFrameUrl, label: "khung hình mở đầu", role: "start" });
   }
 
   for (const cTag of shot.characterTags || []) {
     const ch = chars.find((c) => c.tag === cTag);
     if (ch && ch.imageUrl) {
-      refs.push({ url: ch.imageUrl, label: `nhân vật ${ch.name}`, role: "character" });
+      refs.push({ url: ch.imageUrl, label: `nhân vật ${ch.name} (giữ đúng gương mặt & trang phục)`, role: "character" });
     }
   }
 
   if (shot.locationTag) {
     const loc = locs.find((l) => l.tag === shot.locationTag);
     if (loc && loc.imageUrl) {
-      refs.push({ url: loc.imageUrl, label: `bối cảnh ${loc.name}`, role: "location" });
+      refs.push({ url: loc.imageUrl, label: `bối cảnh gốc cố định ${loc.name} (giữ nguyên không gian & ánh sáng)`, role: "location" });
     }
+  }
+
+  if (isMultiRef && shot.startFrameUrl) {
+    refs.push({
+      url: shot.startFrameUrl,
+      label: "khung nối tiếp liền mạch từ cuối cảnh trước (giữ nguyên bố cục & vị trí)",
+      role: "continuity_frame",
+    });
   }
 
   if (shot.endFrameUrl) {
@@ -306,13 +325,16 @@ export function buildKixaPayload({ shot, project, model, resolveHttpsUrl }) {
   const startUrl = mapUrl(shot.startFrameUrl) || allImageUrls[0] || "";
   const endUrl = mapUrl(shot.endFrameUrl) || (allImageUrls.length > 1 ? allImageUrls[allImageUrls.length - 1] : startUrl);
   const audioUrl = mapUrl(shot.audioUrl);
+  const extendVideoUrl = mapUrl(shot.extendVideoUrl || "");
 
   const body = { model: model.id };
 
   if (paramMap.has("mode")) {
     const modeOpts = (paramMap.get("mode").options || []).map((o) => o.value);
     let desiredMode = "t2v";
-    if (shot.workflowMode === "i2v" && startUrl && modeOpts.includes("i2v")) {
+    if (shot.workflowMode === "extend" && extendVideoUrl && modeOpts.includes("extend")) {
+      desiredMode = "extend";
+    } else if (shot.workflowMode === "i2v" && startUrl && modeOpts.includes("i2v")) {
       desiredMode = "i2v";
     } else if (allImageUrls.length > 0 && modeOpts.includes("ref")) {
       desiredMode = "ref";
@@ -331,18 +353,37 @@ export function buildKixaPayload({ shot, project, model, resolveHttpsUrl }) {
       ? rawRefs.filter((r) => Boolean(mapUrl(r.url)))
       : [];
 
+  const activeLoc = shot.locationTag
+    ? (project?.locations || []).find((l) => l.tag === shot.locationTag)
+    : project?.locations?.[0];
+
   const parts = [];
   if (project?.visualStyle) parts.push(`[Phong cách: ${project.visualStyle}]`);
+  if (activeLoc && (activeLoc.name || activeLoc.atmosphere)) {
+    parts.push(`[Bối cảnh cố định xuyên suốt: ${activeLoc.name}${activeLoc.atmosphere ? ` — ${activeLoc.atmosphere}` : ""}]`);
+  }
+  if (project?.sceneContinuityAnchor) {
+    parts.push(`[Khoá không gian & trục máy: ${project.sceneContinuityAnchor}]`);
+  }
   if (shot.camera) parts.push(`[Góc máy: ${shot.camera}]`);
   if (shot.actionPrompt) parts.push(shot.actionPrompt);
   if (shot.dialogue && shot.enableAudio !== false) parts.push(`Lời thoại: "${shot.dialogue}"`);
   if (shot.soundCue && shot.enableAudio !== false) parts.push(`Âm thanh: ${shot.soundCue}`);
+
+  const useCnCinemaFormula = project?.cnPromptMode !== false;
+  if (useCnCinemaFormula && !String(shot.actionPrompt || "").includes("电影级丝滑")) {
+    const cnTag = (shot.cnCinemaTag || DEFAULT_CN_CONTINUITY_TAG).trim();
+    if (cnTag) parts.push(`[${cnTag}]`);
+  }
 
   const combinedPrompt = normalizeMentionsForModel(parts.join(" "), mentionRefs, model);
 
   for (const p of params) {
     if (p.name === "mode") continue;
     if (!isParamActive(p, body)) continue;
+    if (Array.isArray(p.not_with) && p.not_with.some((conflictKey) => body[conflictKey] !== undefined)) {
+      continue;
+    }
 
     if (p.name === "prompt") {
       const maxLen = p.max || 10000;
@@ -442,6 +483,11 @@ export function buildKixaPayload({ shot, project, model, resolveHttpsUrl }) {
         if (shot.workflowMode === "start_end" && endUrl) {
           body[p.name] = endUrl;
         }
+        continue;
+      }
+
+      if (p.name === "video_url" && extendVideoUrl) {
+        body[p.name] = p.multiple ? [extendVideoUrl] : extendVideoUrl;
         continue;
       }
 

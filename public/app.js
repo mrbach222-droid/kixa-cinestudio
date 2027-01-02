@@ -6,7 +6,7 @@ import {
   findFallbackModel,
   collectShotReferenceAssets,
   buildKixaPayload,
-} from "./kixa-router.js?v=7";
+} from "./kixa-router.js?v=8";
 
 import {
   formatVnd,
@@ -15,8 +15,9 @@ import {
   createStoredZipBlob,
   triggerBlobDownload,
   mergeFilmInBrowser,
+  captureVideoLastFrameBlob,
   VoiceRecorderController,
-} from "./film-exporter.js?v=7";
+} from "./film-exporter.js?v=8";
 
 /* ======================== IndexedDB Storage ======================== */
 const DB_NAME = "KixaCineStudioDB";
@@ -855,10 +856,18 @@ function renderStoryboard() {
             `
               )
               .join("")}
+            ${shot.extendVideoUrl ? `<span class="ref-thumb"><span>Nối trực tiếp video cảnh trước</span></span>` : ""}
             ${shot.audioUrl ? `<span class="ref-thumb"><span>Đã gắn file Thoại</span></span>` : ""}
           </div>
 
           <div class="bible-actions">
+            ${
+              idx > 0
+                ? `<button type="button" class="btn btn-secondary btn-xs js-chain-prev-shot" title="Lấy đúng khung hình cuối của cảnh ${idx} để khoá nối tiếp không giật (0 đ)">
+                    Nối từ cảnh ${idx} (0 đ)
+                  </button>`
+                : ""
+            }
             <button type="button" class="btn btn-ghost btn-xs js-gen-shot-keyframe" title="Tạo ảnh mở đầu cho cảnh này bằng Muse Image (160 đ)">
               Tạo ảnh mở đầu (160 đ)
             </button>
@@ -1188,7 +1197,7 @@ async function runAutoEmotionalFilm() {
     const theme = document.getElementById("auto-emotion-theme").value;
     const pacingPlan = document.getElementById("auto-pacing-plan").value;
     const customHint = document.getElementById("auto-custom-hint").value.trim();
-    const npcMode = document.getElementById("auto-npc-mode")?.value || "main_only_random_npc";
+    const npcMode = document.getElementById("auto-npc-mode")?.value || "main_plus_loc";
     const mainCharacterHint = document.getElementById("auto-main-char-desc")?.value.trim() || "";
     const uploadedMainUrl = state.protagonistImageUrl || "";
 
@@ -1202,6 +1211,7 @@ async function runAutoEmotionalFilm() {
         hasUploadedMainImage: Boolean(uploadedMainUrl),
         mainCharacterImageUrl: uploadedMainUrl,
         npcMode,
+        cnPromptMode: true,
         aspectRatio: proj.aspectRatio,
         visualStyle: proj.visualStyle,
         llmModel: document.getElementById("ai-llm-model").value,
@@ -1209,12 +1219,14 @@ async function runAutoEmotionalFilm() {
     });
 
     const bd = res.breakdown;
-    const defaultShotDur = Number(res.shotDuration) || 8;
+    const defaultShotDur = Number(res.shotDuration) || 15;
 
     proj.title = bd.title || "Phim Ngắn AI Đa Chủ Đề";
     proj.logline = bd.logline || "";
     proj.emotionalHook = bd.emotionalHook || "";
     proj.moralMessage = bd.moralMessage || "";
+    proj.sceneContinuityAnchor = bd.sceneContinuityAnchor || "";
+    proj.cnPromptMode = true;
 
     // Force global preset selector to Muse 70đ
     const presetEl = document.getElementById("global-preset-select");
@@ -1267,6 +1279,8 @@ async function runAutoEmotionalFilm() {
       status: "idle",
     }));
 
+    const defaultLocTag = proj.locations[0]?.tag || "";
+
     proj.shots = (bd.shots || []).map((s, i) => {
       const mode = s.workflowMode === "i2v" ? "i2v" : "multi_ref";
       const rawTags = Array.isArray(s.characterTags) ? s.characterTags : [];
@@ -1277,16 +1291,18 @@ async function runAutoEmotionalFilm() {
         title: s.title || `Cảnh ${i + 1}`,
         workflowMode: mode,
         modelId: pickRecommendedModelId(mode, "muse_70d", state.models),
-        camera: s.camera || "Cận cảnh biểu cảm điện ảnh",
+        camera: s.camera || "Trung cảnh 35mm f/1.4 — Dolly push-in đẩy chậm đều",
         duration: Number(s.duration) || defaultShotDur,
         quality: "720p",
         enableAudio: true,
         characterTags: filteredCharTags,
-        locationTag: s.locationTag || "",
+        locationTag: s.locationTag || defaultLocTag,
         startFrameUrl: "",
         endFrameUrl: "",
+        extendVideoUrl: "",
         audioUrl: "",
         actionPrompt: s.actionPrompt || "",
+        cnCinemaTag: s.cnCinemaTag || "",
         dialogue: s.dialogue || "",
         soundCue: s.soundCue || "",
         estimatedCost: null,
@@ -1317,12 +1333,12 @@ async function runAutoEmotionalFilm() {
       npcMode === "draw_all_bible"
         ? proj.locations.filter((l) => !l.imageUrl)
         : npcMode === "main_plus_loc"
-        ? proj.locations.slice(0, 1).filter((l) => !l.imageUrl)
+        ? proj.locations.slice(0, 2).filter((l) => !l.imageUrl)
         : [];
 
     const totalToDraw = charsToDraw.length + locsToDraw.length;
     if (totalToDraw > 0) {
-      btn.textContent = `Đang tự vẽ ${totalToDraw} ảnh mẫu tham chiếu (160 đ/ảnh)...`;
+      btn.textContent = `Đang tự vẽ ${totalToDraw} ảnh bối cảnh gốc khoá không gian (160 đ/ảnh)...`;
       showToast(`Đang tạo ${totalToDraw} ảnh mẫu bằng Muse Image (160 đ/ảnh)...`, "info");
 
       await Promise.all([
@@ -2196,6 +2212,84 @@ function bindEvents() {
     showToast(`Tổng chi phí chính xác toàn phim (${proj.shots.length} cảnh): ${formatVnd(sum)}`, "success");
   });
 
+  document.getElementById("btn-render-seamless-chain")?.addEventListener("click", async () => {
+    if (!hasEffectiveApiKey()) {
+      openModal("modal-wallet");
+      showToast("Hãy nhập KIXA API Key để chạy Render Nối Liền Mạch.", "info");
+      return;
+    }
+    const proj = getActiveProject();
+    const pendingCount = proj.shots.filter((s) => !s.videoUrl).length;
+    if (!pendingCount) {
+      showToast("Tất cả các cảnh đã dựng xong! Hãy qua tab 04 Xuất phim để ghép MP4 liền mạch.", "info");
+      return;
+    }
+
+    const btn = document.getElementById("btn-render-seamless-chain");
+    const prevText = btn.textContent;
+    btn.disabled = true;
+    showToast(
+      "Bắt đầu Render Nối Liền Mạch chuẩn Studio TQ: dựng từng cảnh & tự trích khung cuối khoá nối sang cảnh sau!",
+      "info"
+    );
+
+    try {
+      for (let i = 0; i < proj.shots.length; i++) {
+        const shot = proj.shots[i];
+        btn.textContent = `Đang nối cảnh ${i + 1}/${proj.shots.length}...`;
+
+        // Chain continuity from previous shot if in same space
+        if (i > 0 && !shot.videoUrl) {
+          const prevShot = proj.shots[i - 1];
+          const sameLocation =
+            !shot.locationTag || !prevShot?.locationTag || shot.locationTag === prevShot.locationTag;
+
+          if (prevShot?.videoUrl && sameLocation) {
+            if (shot.workflowMode === "extend") {
+              shot.extendVideoUrl = prevShot.videoUrl;
+            } else if (!shot.startFrameUrl) {
+              try {
+                const lastFrameBlob = await captureVideoLastFrameBlob(prevShot.videoUrl, state.apiKey);
+                const frameUrl = await uploadBlobToKixa(lastFrameBlob, `chain_shot_${i}.jpg`);
+                shot.startFrameUrl = frameUrl;
+                scheduleSave(false);
+                renderStoryboard();
+              } catch {
+                // Continue cleanly with @Image1 + @Image2 dual-anchor if frame extraction fails
+              }
+            }
+          }
+        }
+
+        if (!shot.videoUrl && shot.status !== "queued" && shot.status !== "processing") {
+          await submitSingleShotGeneration(shot, true);
+        }
+
+        // Wait until this shot completes so we can chain its exact final frame into shot i+1
+        let guard = 0;
+        while ((shot.status === "queued" || shot.status === "processing") && guard < 120) {
+          await new Promise((r) => setTimeout(r, 5000));
+          await pollRunningGenerations();
+          guard += 1;
+        }
+
+        if (shot.status === "failed" || shot.status === "cancelled") {
+          showToast(`Dừng chuỗi tại Cảnh ${i + 1} (${shot.errorMsg || "đã huỷ"}).`, "error");
+          break;
+        }
+      }
+
+      const allReady = proj.shots.length > 0 && proj.shots.every((s) => Boolean(s.videoUrl));
+      if (allReady) {
+        showToast("Đã dựng nối liền mạch xong toàn bộ phim! Đang mở Phòng chiếu để xuất MP4...", "success");
+        switchTab("cinema");
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = prevText;
+    }
+  });
+
   document.getElementById("btn-render-pending").addEventListener("click", async () => {
     if (!hasEffectiveApiKey()) {
       openModal("modal-wallet");
@@ -2379,6 +2473,43 @@ function bindEvents() {
         showToast("Đã huỷ đơn và hoàn tiền về ví KIXA!", "success");
       } catch (err) {
         showToast(err.message, "error");
+      }
+      return;
+    }
+
+    if (e.target.closest(".js-chain-prev-shot")) {
+      if (!hasEffectiveApiKey()) {
+        openModal("modal-wallet");
+        return;
+      }
+      const prevShot = shotIdx > 0 ? proj.shots[shotIdx - 1] : null;
+      if (!prevShot?.videoUrl) {
+        showToast(`Cảnh ${shotIdx} chưa có video hoàn tất. Hãy render Cảnh ${shotIdx} trước hoặc bấm "Render Nối Liền Mạch" ở thanh trên!`, "info");
+        return;
+      }
+      const btn = e.target.closest(".js-chain-prev-shot");
+      const oldLabel = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "Đang trích khung cuối...";
+      try {
+        if (shot.workflowMode === "extend") {
+          shot.extendVideoUrl = prevShot.videoUrl;
+          scheduleSave(true);
+          renderStoryboard();
+          showToast(`Đã gắn video Cảnh ${shotIdx} để kéo dài liền mạch trực tiếp (Extend)!`, "success");
+        } else {
+          const frameBlob = await captureVideoLastFrameBlob(prevShot.videoUrl, state.apiKey);
+          const frameUrl = await uploadBlobToKixa(frameBlob, `chain_from_shot_${shotIdx}.jpg`);
+          shot.startFrameUrl = frameUrl;
+          scheduleSave(true);
+          renderStoryboard();
+          showToast(`Đã khoá khung hình cuối Cảnh ${shotIdx} sang Cảnh ${shotIdx + 1} (0 đ) — chuyển cảnh mượt không giật!`, "success");
+        }
+      } catch (err) {
+        showToast(err.message, "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = oldLabel;
       }
       return;
     }

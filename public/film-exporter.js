@@ -233,10 +233,14 @@ export async function mergeFilmInBrowser({ shots, project, targetShortEdge = 108
     recorder.onstop = () => resolve();
   });
 
-  // Pre-fetch video blobs so playback transitions have zero network stall
+  // Pre-fetch & pre-decode all video clips BEFORE starting MediaRecorder so cuts have zero stall and zero black flash
   const localBlobUrls = [];
+  const preparedVideos = [];
   for (let i = 0; i < readyShots.length; i++) {
-    onProgress?.(Math.round((i / readyShots.length) * 35), `Đang tải cảnh ${i + 1}/${readyShots.length} vào bộ đệm...`);
+    onProgress?.(
+      Math.round((i / readyShots.length) * 38),
+      `Đang nạp & giải mã trước cảnh ${i + 1}/${readyShots.length} chống khựng giật...`
+    );
     const proxied = proxyMediaUrl(readyShots[i].videoUrl);
     const resp = await fetch(proxied, {
       headers: apiKey ? { "X-Kixa-Key": apiKey } : {},
@@ -245,7 +249,52 @@ export async function mergeFilmInBrowser({ shots, project, targetShortEdge = 108
       throw new Error(`Không tải được video cảnh ${i + 1} (HTTP ${resp.status}).`);
     }
     const blob = await resp.blob();
-    localBlobUrls.push(URL.createObjectURL(blob));
+    const bUrl = URL.createObjectURL(blob);
+    localBlobUrls.push(bUrl);
+
+    const vid = document.createElement("video");
+    vid.src = bUrl;
+    vid.playsInline = true;
+    vid.crossOrigin = "anonymous";
+    vid.preload = "auto";
+    vid.load();
+
+    await new Promise((resolve) => {
+      const done = () => resolve();
+      vid.addEventListener("canplay", done, { once: true });
+      vid.addEventListener("error", done, { once: true });
+      setTimeout(done, 3500);
+    });
+    preparedVideos.push(vid);
+  }
+
+  const paintVideoFrame = (vid, shot) => {
+    if (!vid.videoWidth || !vid.videoHeight || vid.readyState < 2) return;
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(0, 0, width, height);
+
+    const scale = Math.min(width / vid.videoWidth, height / vid.videoHeight);
+    const dw = vid.videoWidth * scale;
+    const dh = vid.videoHeight * scale;
+    ctx.drawImage(vid, (width - dw) / 2, (height - dh) / 2, dw, dh);
+
+    if (burnSubtitles && shot.dialogue) {
+      const fontSize = Math.max(22, Math.round(height * 0.036));
+      ctx.font = `600 ${fontSize}px "Be Vietnam Pro", sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      const y = height - Math.round(height * 0.065);
+      ctx.lineWidth = Math.max(4, Math.round(fontSize * 0.16));
+      ctx.strokeStyle = "rgba(0, 0, 0, 0.88)";
+      ctx.strokeText(shot.dialogue, width / 2, y, width * 0.86);
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillText(shot.dialogue, width / 2, y, width * 0.86);
+    }
+  };
+
+  // Paint frame 0 of Shot 1 before recording starts so frame 0 of MP4 is never black
+  if (preparedVideos[0]) {
+    paintVideoFrame(preparedVideos[0], readyShots[0]);
   }
 
   recorder.start(250);
@@ -253,67 +302,43 @@ export async function mergeFilmInBrowser({ shots, project, targetShortEdge = 108
   try {
     for (let i = 0; i < readyShots.length; i++) {
       const shot = readyShots[i];
-      const blobUrl = localBlobUrls[i];
-      onProgress?.(35 + Math.round((i / readyShots.length) * 60), `Đang ghép cảnh ${i + 1}/${readyShots.length}: ${shot.title || ""}`);
+      const vid = preparedVideos[i];
+      onProgress?.(
+        38 + Math.round((i / readyShots.length) * 58),
+        `Đang nối liền mạch cảnh ${i + 1}/${readyShots.length}: ${shot.title || ""}`
+      );
 
       await new Promise((resolve, reject) => {
-        const vid = document.createElement("video");
-        vid.src = blobUrl;
-        vid.playsInline = true;
-        vid.crossOrigin = "anonymous";
-        vid.preload = "auto";
-
         let sourceNode = null;
+        let gainNode = null;
         let rafId = null;
 
         const drawFrame = () => {
-          ctx.fillStyle = "#000000";
-          ctx.fillRect(0, 0, width, height);
-
-          if (vid.videoWidth && vid.videoHeight) {
-            const scale = Math.min(width / vid.videoWidth, height / vid.videoHeight);
-            const dw = vid.videoWidth * scale;
-            const dh = vid.videoHeight * scale;
-            ctx.drawImage(vid, (width - dw) / 2, (height - dh) / 2, dw, dh);
-          }
-
-          if (burnSubtitles && shot.dialogue) {
-            const fontSize = Math.max(22, Math.round(height * 0.036));
-            ctx.font = `600 ${fontSize}px "Be Vietnam Pro", sans-serif`;
-            ctx.textAlign = "center";
-            ctx.textBaseline = "bottom";
-            const y = height - Math.round(height * 0.065);
-            ctx.lineWidth = Math.max(4, Math.round(fontSize * 0.16));
-            ctx.strokeStyle = "rgba(0, 0, 0, 0.88)";
-            ctx.strokeText(shot.dialogue, width / 2, y, width * 0.86);
-            ctx.fillStyle = "#FFFFFF";
-            ctx.fillText(shot.dialogue, width / 2, y, width * 0.86);
-          }
-
+          paintVideoFrame(vid, shot);
           if (!vid.paused && !vid.ended) {
             rafId = requestAnimationFrame(drawFrame);
           }
         };
 
-        vid.onloadedmetadata = async () => {
-          try {
-            sourceNode = audioCtx.createMediaElementSource(vid);
-            sourceNode.connect(audioDest);
-          } catch {
-            // Video may have no audio track; ignore safely
-          }
-          try {
-            await vid.play();
-            drawFrame();
-          } catch (err) {
-            reject(err);
-          }
-        };
+        try {
+          sourceNode = audioCtx.createMediaElementSource(vid);
+          gainNode = audioCtx.createGain();
+          // Micro 25ms anti-click fade-in at cut boundary
+          const now = audioCtx.currentTime;
+          gainNode.gain.setValueAtTime(0.02, now);
+          gainNode.gain.linearRampToValueAtTime(1.0, now + 0.025);
+          sourceNode.connect(gainNode);
+          gainNode.connect(audioDest);
+        } catch {
+          // Clip may have no audio track; ignore safely
+        }
 
         vid.onended = () => {
           if (rafId) cancelAnimationFrame(rafId);
+          paintVideoFrame(vid, shot);
           try {
             sourceNode?.disconnect();
+            gainNode?.disconnect();
           } catch {}
           resolve();
         };
@@ -322,6 +347,13 @@ export async function mergeFilmInBrowser({ shots, project, targetShortEdge = 108
           if (rafId) cancelAnimationFrame(rafId);
           reject(new Error(`Lỗi giải mã video ở cảnh ${i + 1}.`));
         };
+
+        vid
+          .play()
+          .then(() => {
+            drawFrame();
+          })
+          .catch((err) => reject(err));
       });
     }
   } finally {
@@ -331,9 +363,65 @@ export async function mergeFilmInBrowser({ shots, project, targetShortEdge = 108
     await audioCtx.close().catch(() => {});
   }
 
-  onProgress?.(100, "Hoàn tất ghép phim!");
+  onProgress?.(100, "Hoàn tất ghép phim liền mạch!");
   const finalBlob = new Blob(chunks, { type: chosenMime || `video/${ext}` });
   return { blob: finalBlob, extension: ext };
+}
+
+/**
+ * Extracts the crisp final frame (duration - 0.08s) of a rendered shot video as an HD JPEG Blob
+ * so the next shot can lock spatial/pose/lighting continuity with zero jump.
+ */
+export async function captureVideoLastFrameBlob(videoUrl, apiKey = "") {
+  const proxied = proxyMediaUrl(videoUrl);
+  const resp = await fetch(proxied, {
+    headers: apiKey ? { "X-Kixa-Key": apiKey } : {},
+  });
+  if (!resp.ok) {
+    throw new Error(`Không tải được video cảnh trước để trích khung cuối (HTTP ${resp.status}).`);
+  }
+  const blob = await resp.blob();
+  const objUrl = URL.createObjectURL(blob);
+
+  try {
+    const vid = document.createElement("video");
+    vid.src = objUrl;
+    vid.muted = true;
+    vid.playsInline = true;
+    vid.crossOrigin = "anonymous";
+    vid.preload = "auto";
+
+    await new Promise((resolve, reject) => {
+      vid.onloadedmetadata = () => resolve();
+      vid.onerror = () => reject(new Error("Không đọc được metadata video cảnh trước."));
+    });
+
+    const targetTime = Math.max(0, (vid.duration || 1) - 0.08);
+    vid.currentTime = targetTime;
+
+    await new Promise((resolve) => {
+      const done = () => resolve();
+      vid.addEventListener("seeked", done, { once: true });
+      setTimeout(done, 2500);
+    });
+
+    const w = vid.videoWidth || 1280;
+    const h = vid.videoHeight || 720;
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext("2d").drawImage(vid, 0, 0, w, h);
+
+    const frameBlob = await new Promise((resolve) =>
+      canvas.toBlob((b) => resolve(b), "image/jpeg", 0.92)
+    );
+    if (!frameBlob) {
+      throw new Error("Không trích xuất được khung hình cuối.");
+    }
+    return frameBlob;
+  } finally {
+    URL.revokeObjectURL(objUrl);
+  }
 }
 
 /* Microphone Voice Recorder for Lip-Sync & Reference Dialogue */
