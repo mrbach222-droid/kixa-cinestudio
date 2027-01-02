@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=12" />
+  <link rel="stylesheet" href="/styles.css?v=13" />
 </head>
 <body>
   <div class="app-shell">
@@ -75,8 +75,123 @@
     <main class="studio-main">
       <!-- TAB 1: SCRIPT & AI DIRECTOR -->
       <section class="tab-pane active" id="pane-script" aria-labelledby="nav-tab-script">
+        <!-- CHẾ ĐỘ SÁNG TẠO NHANH (3 CHẾ ĐỘ CHỦ LỰC) -->
+        <div class="creator-mode-bar" role="tablist" aria-label="Chọn chế độ sáng tạo AI">
+          <button type="button" class="creator-mode-pill active js-creator-mode-btn" data-mode="short_film">
+            Phim Ngắn AI (1–2 Phút)
+          </button>
+          <button type="button" class="creator-mode-pill js-creator-mode-btn" data-mode="product_ad">
+            Quảng Cáo Sản Phẩm (Highlight Củ Nghệ)
+          </button>
+          <button type="button" class="creator-mode-pill js-creator-mode-btn" data-mode="series">
+            Phim Bộ Nhiều Tập (Drama TQ)
+          </button>
+        </div>
+
+        <!-- PRODUCT COMMERCIAL HIGHLIGHT STUDIO (CHỤP ẢNH SẢN PHẨM -> VIDEO HIGHLIGHT CỦ NGHỆ) -->
+        <div class="panel product-ad-panel hidden" id="product-ad-panel">
+          <div class="panel-header" style="margin-bottom:14px">
+            <div>
+              <div class="composer-kicker">XƯỞNG TVC QUẢNG CÁO THƯƠNG HIỆU · MUSE 70Đ</div>
+              <h2 class="panel-title">Video Quảng Cáo Sản Phẩm Highlight “Củ Nghệ” Từ 1 Bức Ảnh</h2>
+              <p class="panel-desc">Chỉ cần <strong>chụp trực tiếp hoặc tải lên 1 ảnh sản phẩm</strong> — AI tự tách nền điện thoại, đặt sản phẩm thật lên sân khấu Studio 4K với ánh sáng rim-light, góc quay Macro xoay 360° cực nghệ, kèm <strong>Nhạc nền BGM sang trọng đồng nhất + Voiceover cuốn hút</strong>.</p>
+            </div>
+          </div>
+
+          <div class="protagonist-upload-bar product-upload-bar">
+            <div class="protagonist-avatar-box" id="product-avatar-box">
+              <img id="product-preview-img" class="hidden" alt="Ảnh sản phẩm" />
+              <span id="product-placeholder-text">Ảnh Sản Phẩm</span>
+            </div>
+            <div class="protagonist-controls">
+              <div class="protagonist-btn-row">
+                <label class="btn btn-primary btn-sm file-label-btn">
+                  Chụp / Tải Ảnh Sản Phẩm Lên
+                  <input type="file" id="input-product-file" accept="image/*" hidden />
+                </label>
+                <button type="button" id="btn-clear-product" class="btn btn-ghost btn-xs hidden">Xoá ảnh</button>
+                <span class="protagonist-status-note" id="product-status-note">Bấm để chụp ảnh sản phẩm hoặc chọn từ thư viện điện thoại</span>
+              </div>
+              <div class="product-quick-inputs">
+                <input type="text" id="product-name-input" class="input-text input-sm" placeholder="Tên sản phẩm (tuỳ chọn, VD: Nước hoa Sauvage / Giày Sneaker / Cà phê muối — bỏ trống AI tự nhận diện)" />
+                <input type="text" id="product-usp-input" class="input-text input-sm" placeholder="Điểm nổi bật / Slogan / Giá ưu đãi muốn nhấn mạnh (tuỳ chọn)" />
+              </div>
+            </div>
+          </div>
+
+          <div class="auto-composer-grid" style="margin-top:14px">
+            <div class="field-group">
+              <label for="product-ad-concept">Phong cách Highlight “Củ Nghệ” (8 Concept TVC)</label>
+              <select id="product-ad-concept" class="input-select">
+                <option value="apple_minimal_luxury" selected>Luxury Tối Giản Đẳng Cấp (Kiểu Apple / Dyson · Đá đen &amp; Rim-Light sắc lẹm)</option>
+                <option value="macro_epic_splash">Macro Điện Ảnh Bùng Nổ (Sương lạnh · Giọt sương · Hạt sáng vàng kim)</option>
+                <option value="tiktok_hook_viral">TikTok Shop / Reels Highlight Bắt Mắt Chốt Đơn</option>
+                <option value="cyber_neon_tech">Cyber Studio Công Nghệ &amp; Năng Lượng Hiện Đại</option>
+                <option value="nature_organic_botanical">Thiên Nhiên Trong Trẻo &amp; Nắng Sớm (Mỹ phẩm / Trà / Đồ sạch)</option>
+                <option value="fashion_editorial_vogue">Lookbook Thượng Lưu Vogue (Người mẫu thần thái tương tác sản phẩm)</option>
+                <option value="royal_gold_prestige">Hoàng Gia Vàng Kim Quyền Quý (Quà tặng / Trang sức / Thượng phẩm)</option>
+                <option value="cozy_lifestyle_home">Lifestyle Ấm Cúng Đời Thực Bắc Âu Tinh Tế</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="product-ad-pacing">Thời lượng &amp; Ngân sách TVC (Muse Video 2 · SV1)</label>
+              <select id="product-ad-pacing" class="input-select">
+                <option value="15s_flash_highlight">15 Giây Highlight Cực Nghệ (3 cảnh × 5s · ~360 đ cả video)</option>
+                <option value="24s_commercial_tvc" selected>24 Giây TVC Chuẩn TikTok/Reels (3 cảnh × 8s · ~570 đ cả video)</option>
+                <option value="30s_hero_cinematic">30 Giây Hero Commercial (2 cảnh dài × 15s tự chuyển góc · ~680 đ)</option>
+                <option value="40s_story_selling">40 Giây Quảng Cáo Kể Chuyện &amp; Chốt Đơn (4 cảnh × 10s · ~920 đ)</option>
+                <option value="45s_luxury_full">45 Giây TVC Thương Hiệu Cao Cấp (3 cảnh dài × 15s · ~1.020 đ)</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="product-ad-audio">Chế độ Âm thanh Quảng cáo (Sạch 100% không tạp âm)</label>
+              <select id="product-ad-audio" class="input-select">
+                <option value="bgm_plus_voiceover" selected>Nhạc nền BGM sang trọng + Giọng đọc Voiceover quảng cáo</option>
+                <option value="bgm_only">Chỉ Nhạc nền BGM xuyên suốt (Highlight thuần hình ảnh &amp; nhạc)</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="product-ad-bgm">Chất nhạc Background Music (Đồng nhất mọi cảnh)</label>
+              <select id="product-ad-bgm" class="input-select">
+                <option value="luxury_commercial" selected>Chill Luxury &amp; Future Bass sang trọng (108 BPM · TVC Quốc tế)</option>
+                <option value="energetic_viral">Beat Pop / TikTok bắt tai năng lượng cao (122 BPM · Bùng nổ)</option>
+                <option value="emotional_piano">Piano &amp; Strings tinh tế đẳng cấp (72 BPM · Cao cấp)</option>
+                <option value="healing_acoustic">Acoustic trong trẻo nhẹ nhàng (84 BPM · Thiên nhiên / Lifestyle)</option>
+                <option value="drama_cinematic">Cinematic Epic uy lực cuốn hút (96 BPM · Công nghệ / Xe / Đồng hồ)</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="product-ad-aspect">Khung hình Video Quảng cáo</label>
+              <select id="product-ad-aspect" class="input-select">
+                <option value="9:16" selected>9:16 — Dọc TikTok / Reels / Shorts / Shopee Video</option>
+                <option value="1:1">1:1 — Vuông Facebook / Instagram Ads</option>
+                <option value="16:9">16:9 — Ngang TVC YouTube / Màn hình lớn</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="product-ad-stage">Khoá Sân khấu Studio Đặt Sản phẩm</label>
+              <select id="product-ad-stage" class="input-select">
+                <option value="product_plus_stage" selected>Khoá Kép Củ Nghệ: Ảnh Sản Phẩm + Tự dựng Sân khấu 8K (+160 đ · Đồng nhất 100%)</option>
+                <option value="product_only">Chỉ khoá Ảnh Sản Phẩm gốc (0 đ ảnh phụ · Sân khấu tự sinh theo mô tả)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="composer-footer-row">
+            <span class="field-hint" style="margin:0">Giữ nguyên 100% thiết kế, nhãn mác &amp; logo sản phẩm thật (@Image1), đặt lên sân khấu quảng cáo 4K đồng nhất với nhạc nền BGM liền mạch không tạp âm!</span>
+            <button type="button" id="btn-create-product-ad" class="btn btn-primary">
+              Tạo Video Quảng Cáo Highlight Củ Nghệ
+            </button>
+          </div>
+        </div>
+
         <!-- SERIES (PHIM NHIỀU TẬP) -->
-        <div class="panel" id="series-panel">
+        <div class="panel hidden" id="series-panel">
           <div class="panel-header" style="margin-bottom:10px">
             <div>
               <h2 class="panel-title">Phim Nhiều Tập · Drama kiểu Trung Quốc</h2>
@@ -204,6 +319,19 @@
             </div>
 
             <div class="field-group full-width">
+              <label for="auto-bgm-preset">Nhạc nền Background Music đồng nhất toàn phim (Chỉ Nhạc nền + Lời thoại, cấm tạp âm lởm khởm)</label>
+              <select id="auto-bgm-preset" class="input-select">
+                <option value="auto" selected>Tự động chọn BGM hợp chủ đề (Khoá 1 bản nhạc nền duy nhất xuyên suốt 100% cảnh + Lời thoại sạch)</option>
+                <option value="emotional_piano">Piano &amp; Violin sâu lắng ấm áp (72 BPM · Phim cảm động / Tâm lý)</option>
+                <option value="healing_acoustic">Guitar Acoustic mộc mạc chữa lành (84 BPM · Đời thường / Ý nghĩa)</option>
+                <option value="drama_cinematic">Nhạc Drama hiện đại kịch tính cuốn hút (96 BPM · Hệ thống / Nghịch tập)</option>
+                <option value="ancient_guzheng">Cổ phong Đàn tranh &amp; Sáo trúc thanh tao (80 BPM · Xuyên không / Cổ trang)</option>
+                <option value="luxury_commercial">Chill Luxury sang trọng hiện đại (108 BPM · Thương mại / Thời thượng)</option>
+                <option value="bgm_only_no_voice">Chỉ Nhạc Nền BGM xuyên suốt (Tắt toàn bộ lời thoại · Phim hình ảnh &amp; nhạc)</option>
+              </select>
+            </div>
+
+            <div class="field-group full-width">
               <label for="auto-custom-hint">Tình tiết / Bối cảnh muốn thêm vào (tuỳ chọn, bỏ trống để AI tự nghĩ 100%)</label>
               <input type="text" id="auto-custom-hint" class="input-text" placeholder="VD: Xuyên không về triều đại cổ trang mở quán lẩu, hoặc thức tỉnh Hệ thống giữa buổi họp lớp..." />
             </div>
@@ -252,6 +380,20 @@
                   <option value="Hoạt hình Anime điện ảnh 4K sắc nét, đường nét kiến trúc bối cảnh tinh xảo rõ ràng, độ sáng và màu sắc tươi sáng cân bằng ổn định xuyên suốt">Anime Điện ảnh 4K Sắc nét (Bối cảnh tinh xảo)</option>
                   <option value="Đời thường Việt Nam hiện đại 4K trong trẻo sắc nét, ánh sáng tự nhiên HDR cân bằng đồng đều rõ chi tiết tiền cảnh và hậu cảnh, không tối góc">Đời thường Việt Nam 4K Sáng rõ (HDR Cân bằng)</option>
                   <option value="Đô thị đêm điện ảnh 4K HDR sáng rõ, đèn trường quay bù sáng mềm cân bằng EV0 rõ nét mặt nhân vật và kiến trúc hậu cảnh, không sập tối">Đô thị Đêm 4K HDR Sáng rõ (Cân bằng đèn trường quay)</option>
+                </select>
+              </div>
+
+              <div class="field-group full-width">
+                <label for="film-bgm-preset">Khoá Nhạc nền BGM &amp; Lời thoại khi tạo Video (Chống cảnh có nhạc cảnh mất nhạc)</label>
+                <select id="film-bgm-preset" class="input-select">
+                  <option value="auto">Tự động đồng nhất BGM xuyên suốt + Lời thoại sạch (Không tạp âm môi trường)</option>
+                  <option value="emotional_piano">Piano &amp; Violin sâu lắng ấm áp (72 BPM)</option>
+                  <option value="healing_acoustic">Guitar Acoustic mộc mạc đời thường (84 BPM)</option>
+                  <option value="drama_cinematic">Nhạc Drama hiện đại kịch tính (96 BPM)</option>
+                  <option value="ancient_guzheng">Cổ phong Đàn tranh &amp; Sáo trúc (80 BPM)</option>
+                  <option value="luxury_commercial">Chill Luxury sang trọng TVC (108 BPM)</option>
+                  <option value="energetic_viral">Beat Pop / TikTok năng lượng bắt tai (122 BPM)</option>
+                  <option value="bgm_only_no_voice">Chỉ Nhạc Nền BGM (Tắt lời thoại)</option>
                 </select>
               </div>
 
@@ -599,6 +741,6 @@
   <!-- Toast Notification Container -->
   <div class="toast-stack" id="toast-stack" role="status" aria-live="polite"></div>
 
-  <script type="module" src="/app.js?v=12"></script>
+  <script type="module" src="/app.js?v=13"></script>
 </body>
 </html>

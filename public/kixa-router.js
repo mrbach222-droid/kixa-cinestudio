@@ -17,7 +17,97 @@ export const DEFAULT_CN_CONTINUITY_TAG =
   "4K超清商业短剧画质，全局均匀恒定曝光严禁忽明忽暗，全片亮度与色温严格锁定一致，深景深高锐度背景建筑与陈设边缘清晰锐利，无暗角无噪点无频闪，电影级丝滑平稳运镜，动态自然起幅无卡顿";
 
 export const DEFAULT_CN_NEGATIVE_PROMPT =
-  "忽明忽暗, 曝光跳变, 画面闪烁, 局部过暗, 死黑阴影, 过曝高光, 背景模糊失焦, 噪点颗粒, 四周暗角, 镜头抖动, 卡顿跳帧";
+  "忽明忽暗, 曝光跳变, 画面闪烁, 局部过暗, 死黑阴影, 过曝高光, 背景模糊失焦, 噪点颗粒, 四周暗角, 镜头抖动, 卡顿跳帧, 杂乱环境噪音, 刺耳音效, 配乐中断, 忽有忽无背景音乐, 产品变形, 商标文字扭曲模糊";
+
+export const BGM_PRESET_CATALOG = {
+  auto: {
+    label: "Tự động đồng nhất theo phim (Chỉ Nhạc nền BGM + Thoại)",
+    vi: "Nhạc nền điện ảnh (Background Music) êm dịu giàu cảm xúc, giữ cùng một giai điệu và nhịp độ ổn định xuyên suốt",
+    cn: "柔和连贯的电影级情感背景音乐BGM，全片同曲风同节奏稳定伴奏",
+  },
+  emotional_piano: {
+    label: "Piano & Violin sâu lắng ấm áp (72 BPM · Cảm động / Tâm lý)",
+    vi: "Nhạc nền Piano mộc & Strings (Violin/Cello) ấm áp sâu lắng 72 BPM ngân vang đều đặn",
+    cn: "72BPM温暖深情钢琴与大提琴弦乐背景音乐BGM，旋律连贯柔和",
+  },
+  healing_acoustic: {
+    label: "Guitar Acoustic chữa lành đời thường (84 BPM · Đời thường / Ý nghĩa)",
+    vi: "Nhạc nền Guitar Acoustic mộc mạc ấm áp chữa lành 84 BPM nhẹ nhàng xuyên suốt",
+    cn: "84BPM温暖治愈木吉他原声背景音乐BGM，干净舒缓连贯",
+  },
+  drama_cinematic: {
+    label: "Nhạc Drama kịch tính cuốn hút (96 BPM · Hệ thống / Nghịch tập)",
+    vi: "Nhạc nền Drama hiện đại kịch tính cuốn hút 96 BPM (Strings & Synth nhịp nhàng)",
+    cn: "96BPM现代都市短剧悬念张力背景配乐BGM，节奏稳定连贯",
+  },
+  ancient_guzheng: {
+    label: "Cổ phong Đàn tranh & Sáo trúc (80 BPM · Xuyên không / Cổ trang)",
+    vi: "Nhạc nền Cổ phong Đàn tranh & Sáo trúc thanh tao 80 BPM ngân vang xuyên suốt",
+    cn: "80BPM唯美古风古筝与竹笛背景配乐BGM，悠扬连贯不断",
+  },
+  luxury_commercial: {
+    label: "Chill Luxury sang trọng tinh tế (108 BPM · TVC Quảng cáo Sản phẩm)",
+    vi: "Nhạc nền Commercial Chill Luxury & Future Bass sang trọng tinh tế 108 BPM chuẩn TVC quốc tế",
+    cn: "108BPM高级商业TVC广告轻奢电子律动背景音乐BGM，质感时尚连贯",
+  },
+  energetic_viral: {
+    label: "Beat Pop/TikTok bắt tai năng lượng (122 BPM · Highlight / Chốt đơn)",
+    vi: "Nhạc nền Beat Pop/Electronic trẻ trung bắt tai năng lượng cao 122 BPM cuốn hút",
+    cn: "122BPM时尚动感流行节拍商业背景音乐BGM，节奏明快持续不断",
+  },
+  bgm_only_no_voice: {
+    label: "Chỉ Nhạc Nền BGM xuyên suốt (Tắt lời thoại · Highlight thuần hình & nhạc)",
+    vi: "Nhạc nền Background Music chủ đạo sang trọng cuốn hút phát liên tục từ đầu đến cuối",
+    cn: "高级质感纯背景音乐BGM从头到尾持续稳定播放，纯音乐无人声",
+  },
+};
+
+const MUSIC_KEYWORD_RE = /(nhạc|bgm|background music|piano|guitar|violin|cello|acoustic|melody|beat|synth|đàn|sáo|giai điệu|chill|lofi|lo-fi|ambient pad|strings)/i;
+
+export function resolveUnifiedBgmSpec(shot, project) {
+  const presetKey = project?.bgmPreset || "auto";
+  const preset = BGM_PRESET_CATALOG[presetKey] || BGM_PRESET_CATALOG.auto;
+  const projectTheme = String(project?.bgmTheme || "").trim();
+  const rawCue = String(shot?.soundCue || "").trim();
+
+  let vi = preset.vi;
+  if (presetKey !== "auto" && presetKey !== "bgm_only_no_voice") {
+    vi = preset.vi;
+  } else if (projectTheme && MUSIC_KEYWORD_RE.test(projectTheme)) {
+    vi = projectTheme;
+  } else if (rawCue && MUSIC_KEYWORD_RE.test(rawCue)) {
+    // Strip common noisy foley phrases if mixed into legacy soundCue
+    vi = rawCue
+      .replace(/tiếng\s+(mưa|gió|bước chân|còi xe|ồn|sột soạt|màn trập|lách cách|đóng cửa|mở cửa)[^,.+]*/gi, "")
+      .replace(/^[\s,+;-]+|[\s,+;-]+$/g, "")
+      .trim() || preset.vi;
+  } else if (project?.projectKind === "product_ad") {
+    vi = BGM_PRESET_CATALOG.luxury_commercial.vi;
+  }
+
+  const cn =
+    presetKey !== "auto"
+      ? preset.cn
+      : project?.projectKind === "product_ad"
+      ? BGM_PRESET_CATALOG.luxury_commercial.cn
+      : preset.cn;
+
+  return { vi, cn, forceNoVoice: presetKey === "bgm_only_no_voice" };
+}
+
+export function buildCleanAudioPromptBlock(shot, project) {
+  if (shot?.enableAudio === false) return "";
+  const { vi, cn, forceNoVoice } = resolveUnifiedBgmSpec(shot, project);
+  const dialogue = forceNoVoice ? "" : String(shot?.dialogue || "").trim();
+  const hasSystemPing = /\[ting!/i.test(dialogue);
+  const pingHintVi = hasSystemPing ? " (kèm âm báo '[Ting!]' điện tử trong trẻo nhẹ nhàng)" : "";
+
+  if (dialogue) {
+    return `[Âm thanh chuẩn Studio — CHỈ NHẠC NỀN & LỜI THOẠI: Duy trì xuyên suốt bản ${vi} êm ái đều đặn từ giây đầu đến giây cuối làm nền tôn Giọng lời thoại tiếng Việt rõ nét truyền cảm${pingHintVi}: "${dialogue}". Tuyệt đối KHÔNG tiếng ồn môi trường, KHÔNG tạp âm hiệu ứng lởm khởm, KHÔNG ngắt nhạc nền] [音频严格锁定：仅保留全程持续稳定的背景音乐BGM伴奏（${cn}）+ 清晰自然纯净人声对白两轨，严禁任何杂乱环境噪音、脚步声、风声或突兀音效，确保BGM从第一秒到最后一秒连贯不断]`;
+  }
+
+  return `[Âm thanh chuẩn Studio — CHỈ NHẠC NỀN BGM: Phát liên tục đều đặn bản ${vi} từ giây đầu tiên đến giây cuối cùng; KHÔNG lời thoại, tuyệt đối KHÔNG tiếng ồn môi trường, KHÔNG tạp âm sột soạt, KHÔNG bị mất nhạc] [音频严格锁定：全程从第一秒到最后一秒持续稳定播放背景音乐BGM（${cn}），无人声对白，严禁任何杂乱环境噪音与突兀音效，严禁配乐中断或空白静音]`;
+}
 
 export function detectMentionStyle(model) {
   const fullDesc = (model?.params || []).map((p) => p.description || "").join(" ");
@@ -284,17 +374,31 @@ export function collectShotReferenceAssets(shot, project) {
     refs.push({ url: shot.startFrameUrl, label: "khung hình mở đầu", role: "start" });
   }
 
+  const isProductAd = project?.projectKind === "product_ad";
   for (const cTag of shot.characterTags || []) {
     const ch = chars.find((c) => c.tag === cTag);
     if (ch && ch.imageUrl) {
-      refs.push({ url: ch.imageUrl, label: `nhân vật ${ch.name} (giữ đúng gương mặt & trang phục)`, role: "character" });
+      const isProd = Boolean(ch.isProduct || isProductAd || /sản phẩm|product/i.test(ch.role || ""));
+      refs.push({
+        url: ch.imageUrl,
+        label: isProd
+          ? `sản phẩm thật ${ch.name} (chỉ trích xuất đúng vật thể sản phẩm chính, giữ nguyên 100% hình dáng, logo, chữ trên nhãn, màu sắc & chất liệu gốc, tách bỏ nền chụp điện thoại cũ)`
+          : `nhân vật ${ch.name} (giữ đúng gương mặt & trang phục)`,
+        role: isProd ? "product" : "character",
+      });
     }
   }
 
   if (shot.locationTag) {
     const loc = locs.find((l) => l.tag === shot.locationTag);
     if (loc && loc.imageUrl) {
-      refs.push({ url: loc.imageUrl, label: `bối cảnh gốc cố định ${loc.name} (giữ nguyên không gian & ánh sáng)`, role: "location" });
+      refs.push({
+        url: loc.imageUrl,
+        label: isProductAd
+          ? `sân khấu studio quảng cáo ${loc.name} (đặt sản phẩm lên đúng bệ trung tâm, giữ đồng nhất ánh sáng & không gian studio)`
+          : `bối cảnh gốc cố định ${loc.name} (giữ nguyên không gian & ánh sáng)`,
+        role: "location",
+      });
     }
   }
 
@@ -370,8 +474,8 @@ export function buildKixaPayload({ shot, project, model, resolveHttpsUrl }) {
   }
   if (shot.camera) parts.push(`[Góc máy: ${shot.camera}]`);
   if (shot.actionPrompt) parts.push(shot.actionPrompt);
-  if (shot.dialogue && shot.enableAudio !== false) parts.push(`Lời thoại: "${shot.dialogue}"`);
-  if (shot.soundCue && shot.enableAudio !== false) parts.push(`Âm thanh: ${shot.soundCue}`);
+  const cleanAudioBlock = buildCleanAudioPromptBlock(shot, project);
+  if (cleanAudioBlock) parts.push(cleanAudioBlock);
 
   const useCnCinemaFormula = project?.cnPromptMode !== false;
   const rawAction = String(shot.actionPrompt || "");

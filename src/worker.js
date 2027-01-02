@@ -41,6 +41,18 @@ async function sha256Hex(input) {
     .join("");
 }
 
+
+const BGM_PRESET_PROMPTS = {
+  auto: "Nhạc nền điện ảnh (Background Music) êm dịu, giàu cảm xúc, cùng một bản phối xuyên suốt 100% mọi cảnh",
+  emotional_piano: "Nhạc nền Piano mộc & Strings (Cello/Violin) ấm áp sâu lắng 72 BPM xuyên suốt toàn phim",
+  healing_acoustic: "Nhạc nền Guitar Acoustic mộc mạc ấm áp chữa lành 84 BPM xuyên suốt toàn phim",
+  drama_cinematic: "Nhạc nền Drama hiện đại kịch tính cuốn hút 96 BPM (Synth pulse nhẹ & Strings) xuyên suốt toàn phim",
+  ancient_guzheng: "Nhạc nền Cổ phong Đàn tranh & Sáo trúc thanh tao 80 BPM xuyên suốt toàn phim",
+  luxury_commercial: "Nhạc nền Commercial Chill Luxury & Future Bass sang trọng tinh tế 108 BPM xuyên suốt video",
+  energetic_viral: "Nhạc nền Beat Pop/Electronic trẻ trung bắt tai năng lượng cao 122 BPM xuyên suốt video",
+  bgm_only_no_voice: "Nhạc nền Background Music chủ đạo cuốn hút xuyên suốt từ đầu đến cuối (không lời thoại)",
+};
+
 function extractJsonObject(rawText) {
   if (!rawText || typeof rawText !== "string") return null;
   let cleaned = rawText.trim();
@@ -154,6 +166,7 @@ Chỉ trả về DUY NHẤT 1 JSON object hợp lệ (không kèm lời giải t
 {
   "title": "Tên phim ngắn ấn tượng",
   "logline": "Tóm tắt cốt truyện 1-2 câu cuốn hút",
+  "bgmTheme": "Mô tả 1 bản phối Nhạc nền Background Music duy nhất (nhạc cụ + nhịp BPM + cảm xúc) giữ nguyên 100% cho mọi cảnh",
   "characters": [
     {
       "tag": "char_1",
@@ -180,9 +193,9 @@ Chỉ trả về DUY NHẤT 1 JSON object hợp lệ (không kèm lời giải t
       "duration": ${Number(defaultDuration) || 5},
       "characterTags": ["char_1"],
       "locationTag": "loc_1",
-      "actionPrompt": "Mô tả chi tiết hình ảnh, diễn xuất, biểu cảm, chuyển động vật lý, ánh sáng và âm thanh môi trường cho cảnh này. Nhắc rõ tên nhân vật và hành động cụ thể.",
+      "actionPrompt": "Mô tả chi tiết hình ảnh, diễn xuất, biểu cảm, chuyển động vật lý và ánh sáng cân bằng EV0 cho cảnh này (KHÔNG mô tả tiếng ồn môi trường tạp âm).",
       "dialogue": "Lời thoại nhân vật hoặc lời dẫn chuyện (để chuỗi rỗng nếu cảnh không có thoại)",
-      "soundCue": "Âm thanh môi trường / nhạc nền (VD: Tiếng mưa rào nhẹ, tiếng màn trập máy ảnh cơ)"
+      "soundCue": "CHỈ ghi nhạc nền Background Music đồng nhất xuyên suốt toàn phim (cùng nhạc cụ & BPM ở mọi cảnh, tuyệt đối không ghi tiếng ồn môi trường như mưa/gió/bước chân/còi xe)"
     }
   ]
 }
@@ -430,6 +443,7 @@ async function handleAiAutoEmotionalFilm(request, apiKey) {
     mainCharacterImageUrl = "",
     npcMode = "main_plus_loc",
     cnPromptMode = true,
+    bgmPreset = "auto",
     aspectRatio = "9:16",
     visualStyle = "Điện ảnh thương mại 4K sắc nét chuẩn ARRI Alexa Mini LF, ống kính Master Prime T2.8 độ nét sâu rõ ràng từ tiền cảnh đến hậu cảnh, ánh sáng tản đều phơi sáng hằng định EV0, màu sắc trong trẻo chuẩn ACES, không nhiễu hạt",
     llmModel = "deepseek/deepseek-v4.1-flash-1214",
@@ -536,6 +550,12 @@ ${multiCutRule}
 6. THẺ KỸ THUẬT 4K CHỐNG NHẢY SÁNG GỐC TRUNG QUỐC ("cnCinemaTag"):
    - Ở mỗi shot sinh kèm trường "cnCinemaTag" bằng tiếng Trung chuẩn thương mại 4K khoá cứng độ sáng & độ nét bối cảnh: "4K超清商业短剧画质，全局均匀恒定曝光严禁忽明忽暗，全片亮度与色温严格锁定一致，深景深高锐度背景建筑与陈设边缘清晰锐利，无暗角无噪点无频闪，电影级丝滑平稳运镜，动态自然起幅无卡顿".
 
+7. QUY TẮC ÂM THANH CHUẨN STUDIO (CHỈ NHẠC NỀN BGM + LỜI THOẠI, CẤM TẠP ÂM LỞM KHỞM):
+   - Khắc phục triệt để lỗi "cảnh có nhạc nền cảnh không có": BẮT BUỘC chốt 1 bản nhạc nền duy nhất ở trường "bgmTheme" (ghi rõ nhạc cụ chủ đạo + nhịp BPM + sắc thái cảm xúc, khớp định hướng: ${BGM_PRESET_PROMPTS[bgmPreset] || BGM_PRESET_PROMPTS.auto}).
+   - Trường "soundCue" của TẤT CẢ các cảnh từ Cảnh 1 tới Cảnh cuối PHẢI GHI CÙNG BẢN NHẠC NỀN BGM ĐÓ (chỉ khác độ lớn nhẹ: hạ êm làm nền khi có lời thoại, ngân rõ liên tục khi không thoại).
+   - TUYỆT ĐỐI NGHIÊM CẤM viết tiếng ồn môi trường rời rạc vào "soundCue" hoặc "actionPrompt" (cấm viết: tiếng còi xe, tiếng mưa rào, tiếng bước chân lộp cộp, tiếng sột soạt, tiếng gió hú, tiếng ồn quán xá...). Toàn bộ video CHỈ ĐƯỢC CÓ Nhạc nền Background Music xuyên suốt + Lời thoại rõ ràng (cộng tiếng chuông '[Ting!]' thanh thoát nếu là Hệ thống).
+${bgmPreset === "bgm_only_no_voice" ? '   - Người dùng chọn chế độ CHỈ NHẠC NỀN KHÔNG LỜI THOẠI: để trống trường "dialogue": "" ở tất cả các cảnh.' : ""}
+
 QUY TẮC MẠCH TRUYỆN LIÊN HOÀN ĐỜI THƯỜNG (BẮT BUỘC, QUAN TRỌNG NHẤT):
 - Phim là MỘT câu chuyện liền mạch có nhân-quả, KHÔNG phải các cảnh rời rạc. Mỗi cảnh là 1 "mini-chuyện" có ĐẦU (dẫn nhập từ cảnh trước) – THÂN (hành động/thoại chính) – KẾT (hành động dẫn sang cảnh sau).
 - Trong "actionPrompt" viết rõ 3 đoạn theo giây: "[Đầu 0-2s] ... [Thân ...] ... [Kết ...]". Đoạn KẾT phải là hành động/câu thoại CÓ LÝ DO dẫn tới cảnh kế tiếp (VD: chủ nhà đòi tiền, nhân vật giơ 20k nói "còn mỗi 20k" → chủ nhà hất tay bỏ đi, nhân vật thở dài cầm tiền, mở cửa bước ra ngõ đóng sầm cửa lại).
@@ -555,6 +575,7 @@ Chỉ trả về DUY NHẤT 1 JSON object hợp lệ (không giải thích ngoà
   "logline": "Tóm tắt cốt truyện trong 2 câu",
   "emotionalHook": "Câu caption thu hút + 5 hashtag chuẩn viral TikTok/Reels/Shorts",
   "moralMessage": "Thông điệp ý nghĩa hoặc câu chốt cực chất cuối phim",
+  "bgmTheme": "Mô tả cố định 1 bản Nhạc nền Background Music duy nhất (nhạc cụ + BPM + giai điệu) chạy đều đặn xuyên suốt tất cả các cảnh",
   "sceneContinuityAnchor": "Phơi sáng trường quay cân bằng hằng định EV0 sáng rõ đồng đều không chênh tối-sáng, nhiệt độ màu cố định..., đèn bù mềm rõ nét toàn bộ chi tiết kiến trúc hậu cảnh với ống kính Master Prime T2.8 độ nét sâu, giữ trục 180 độ Nhân vật chính bên trái nhìn sang phải.",
   "characters": [
     {
@@ -588,7 +609,7 @@ Chỉ trả về DUY NHẤT 1 JSON object hợp lệ (không giải thích ngoà
       "bridgeToNext": "Khoảnh khắc cuối dẫn sang cảnh sau",
       "cnCinemaTag": "${cnPromptMode ? "4K超清商业短剧画质，全局均匀恒定曝光严禁忽明忽暗，全片亮度与色温严格锁定一致，深景深高锐度背景建筑与陈设边缘清晰锐利，无暗角无噪点无频闪，电影级丝滑平稳运镜，动态自然起幅无卡顿" : ""}",
       "dialogue": "Lời thoại tiếng Việt tự nhiên, tiếng Hệ thống '[Ting!...]' hoặc lời dẫn ngắn gọn (để rỗng nếu không thoại)",
-      "soundCue": "Âm thanh môi trường đồng nhất xuyên suốt bối cảnh + nhạc nền cảm xúc"
+      "soundCue": "Nhạc nền Background Music đồng nhất xuyên suốt (ghi đúng bản phối bgmTheme, không tạp âm môi trường)"
     }
   ]
 }`;
@@ -670,6 +691,245 @@ Phong cách hình ảnh: ${visualStyle}.`;
     model: llmModel,
     pacingPlan,
     shotDuration: plan.shotDuration,
+    usage: rawJson?.usage || null,
+    cost_vnd: rawJson?.usage?.cost_vnd ?? (costVndHeader ? Number(costVndHeader) : null),
+    breakdown: parsed,
+  });
+}
+
+
+const PRODUCT_AD_CONCEPTS = {
+  apple_minimal_luxury: {
+    title: "Luxury Tối Giản Đẳng Cấp (Apple / Dyson Studio)",
+    stage: "Bệ đá Obsidian đen mờ sang trọng đặt giữa studio thương mại cao cấp, viền sáng rim-light vàng champagne & trắng bạc cắt khối sắc lẹm, phản chiếu gương tinh tế, phơi sáng cân bằng EV0 rõ từng đường nét sản phẩm",
+    visualStyle: "TVC Quảng cáo thương hiệu cao cấp 4K ARRI Alexa 65, ống kính Macro Master Prime T2.8 siêu nét sâu, ánh sáng studio thương mại rim-light & softbox tản đều phơi sáng hằng định EV0, không nhiễu hạt",
+    defaultBgm: "Nhạc nền Commercial Minimal Chill & Sub-bass sang trọng tinh tế 106 BPM xuyên suốt toàn TVC",
+  },
+  macro_epic_splash: {
+    title: "Macro Điện Ảnh Bùng Nổ (Sương Lạnh · Giọt Nước · Hạt Ánh Sáng)",
+    stage: "Bàn đá pha lê phản chiếu trong studio quảng cáo 4K, làn sương mát mỏng nhẹ phía sau và hạt bokeh ánh sáng vàng kim lơ lửng tinh tế (không che khuất sản phẩm), ánh sáng studio sắc nét đồng đều EV0",
+    visualStyle: "TVC Quảng cáo Macro High-Speed 4K Phantom Flex & ARRI T2.8 độ nét cực cao, chi tiết bề mặt giọt sương và chất liệu sản phẩm sắc lẹm, phơi sáng cân bằng hằng định EV0 tươi sáng",
+    defaultBgm: "Nhạc nền Future Bass & Piano sang trọng cuốn hút 112 BPM xuyên suốt toàn TVC",
+  },
+  cyber_neon_tech: {
+    title: "Cyber Studio Công Nghệ & Năng Lượng Hiện Đại",
+    stage: "Bệ xoay hợp kim Titan phẳng phiu trong studio công nghệ hiện đại, dải đèn LED viền mảnh màu xanh băng & trắng ngọc trai tinh tế, mặt sàn phản chiếu sắc sảo, ánh sáng key-light rõ nét đều EV0",
+    visualStyle: "TVC Công nghệ hiện đại 4K sắc nét T2.8, ánh sáng studio tương phản tinh tế nhưng bù sáng đầy đủ rõ 100% chi tiết và chữ trên sản phẩm, không tối sầm không chói loá",
+    defaultBgm: "Nhạc nền Synthwave / Tech Electronic hiện đại năng lượng sắc sảo 118 BPM xuyên suốt toàn TVC",
+  },
+  nature_organic_botanical: {
+    title: "Thiên Nhiên Trong Trẻo & Chữa Lành (Botanical Sunlight)",
+    stage: "Phiến đá Travertine kem sáng tự nhiên đặt bên mặt nước phẳng lặng và tán lá xanh mướt điểm nắng sớm dịu nhẹ trong studio sinh thái cao cấp, ánh sáng ban ngày cân bằng trong trẻo EV0",
+    visualStyle: "TVC Quảng cáo Organic Luxury 4K sắc nét tự nhiên, ống kính T2.8 rõ nét cả sản phẩm lẫn chất liệu đá gỗ lá cây thanh khiết, màu sắc tươi sáng chuẩn ACES",
+    defaultBgm: "Nhạc nền Acoustic Guitar & Piano trong trẻo thư thái 88 BPM xuyên suốt toàn TVC",
+  },
+  fashion_editorial_vogue: {
+    title: "Lookbook Thượng Lưu & Tương Tác Người Mẫu (Vogue Editorial)",
+    stage: "Không gian gallery kiến trúc châu Âu tối giản tông kem ngà & ánh nắng xiên mềm mại, bệ trưng bày đá cẩm thạch sáng rõ đồng đều EV0",
+    visualStyle: "TVC Thời trang & Phụ kiện cao cấp Vogue Editorial 4K ARRI Alexa Mini LF T2.8, màu sắc sang trọng trong trẻo, chi tiết chất liệu sản phẩm sắc sảo",
+    defaultBgm: "Nhạc nền Deep House Fashion Runway sang trọng thời thượng 116 BPM xuyên suốt toàn TVC",
+  },
+  tiktok_hook_viral: {
+    title: "TikTok Shop / Reels Highlight Bắt Mắt Chốt Đơn",
+    stage: "Bàn studio review cao cấp gọn gàng tông sáng hiện đại với đèn key-light chuẩn thương mại tôn rõ 100% màu sắc thật, chất liệu và nhãn hiệu sản phẩm",
+    visualStyle: "Video Quảng cáo Thương mại 4K HDR sắc nét tươi sáng, ống kính T2.8 rõ nét tuyệt đối từ gần tới xa, màu sắc sống động chân thực không nhiễu hạt",
+    defaultBgm: "Nhạc nền Beat Pop/TikTok trẻ trung bắt tai cuốn hút 122 BPM xuyên suốt toàn video",
+  },
+  cozy_lifestyle_home: {
+    title: "Lifestyle Ấm Cúng Tinh Tế Đời Thực",
+    stage: "Mặt bàn gỗ sồi sáng màu trong căn hộ phong cách Bắc Âu ngập ánh sáng tự nhiên ban ngày dịu mắt, decor tối giản tinh tế không rối mắt, phơi sáng đều EV0",
+    visualStyle: "TVC Lifestyle 4K ấm áp trong trẻo chuẩn thương mại, ống kính 35mm/50mm T2.8 sắc nét rõ từng đường vân và bề mặt sản phẩm",
+    defaultBgm: "Nhạc nền Lo-fi Acoustic Chill ấm áp dễ chịu 92 BPM xuyên suốt toàn video",
+  },
+  royal_gold_prestige: {
+    title: "Hoàng Gia Vàng Kim Quyền Quý (Prestige Gold & Marble)",
+    stage: "Bệ đá cẩm thạch trắng vân vàng đặt giữa không gian khánh tiết sang trọng tông rượu vang trầm ấm & ánh đèn vàng kim tản đều sáng rõ EV0",
+    visualStyle: "TVC Quà tặng & Thượng phẩm Hoàng gia 4K siêu nét T2.8, ánh kim loại và bề mặt sản phẩm lấp lánh tinh xảo không cháy sáng",
+    defaultBgm: "Nhạc nền Giao hưởng Strings & Piano sang trọng đẳng cấp 90 BPM xuyên suốt toàn TVC",
+  },
+};
+
+const PRODUCT_AD_PACING = {
+  "15s_flash_highlight": { targetSeconds: 15, shotCount: 3, shotDuration: 5, multiCut: false, label: "15 giây Highlight (3 cảnh × 5s · ~360 đ)" },
+  "24s_commercial_tvc": { targetSeconds: 24, shotCount: 3, shotDuration: 8, multiCut: false, label: "24 giây TVC Chuẩn (3 cảnh × 8s · ~570 đ)" },
+  "30s_hero_cinematic": { targetSeconds: 30, shotCount: 2, shotDuration: 15, multiCut: true, label: "30 giây Hero TVC (2 cảnh dài × 15s · ~680 đ)" },
+  "40s_story_selling": { targetSeconds: 40, shotCount: 4, shotDuration: 10, multiCut: false, label: "40 giây Kể Chuyện & Chốt Đơn (4 cảnh × 10s · ~920 đ)" },
+  "45s_luxury_full": { targetSeconds: 45, shotCount: 3, shotDuration: 15, multiCut: true, label: "45 giây TVC Cao Cấp (3 cảnh dài × 15s · ~1.020 đ)" },
+};
+
+async function handleAiProductCommercial(request, apiKey) {
+  if (!apiKey) {
+    return jsonResponse(
+      { error: { code: "missing_api_key", message: "Vui lòng nhập KIXA API Key để tạo kịch bản video quảng cáo sản phẩm." } },
+      401
+    );
+  }
+  let payload;
+  try {
+    payload = await request.json();
+  } catch {
+    return jsonResponse({ error: { code: "bad_json", message: "JSON không hợp lệ." } }, 400);
+  }
+
+  const {
+    concept = "apple_minimal_luxury",
+    pacingPlan = "24s_commercial_tvc",
+    productName = "",
+    productHighlights = "",
+    productImageUrl = "",
+    audioMode = "bgm_plus_voiceover",
+    bgmPreset = "luxury_commercial",
+    aspectRatio = "9:16",
+    llmModel = "deepseek/deepseek-v4.1-flash-1214",
+  } = payload;
+
+  const conceptCfg = PRODUCT_AD_CONCEPTS[concept] || PRODUCT_AD_CONCEPTS.apple_minimal_luxury;
+  const plan = PRODUCT_AD_PACING[pacingPlan] || PRODUCT_AD_PACING["24s_commercial_tvc"];
+  const chosenBgm =
+    bgmPreset && bgmPreset !== "auto" && BGM_PRESET_PROMPTS[bgmPreset]
+      ? BGM_PRESET_PROMPTS[bgmPreset]
+      : conceptCfg.defaultBgm;
+  const wantVoiceover = audioMode !== "bgm_only";
+
+  const systemPrompt = `Bạn là Đạo diễn TVC Quảng cáo Thương mại Quốc tế (Commercial Director & DOP cho Apple, Chanel, Dyson, Nike & TikTok Viral Ads), chuyên dựng video highlight sản phẩm "củ nghệ", sang trọng, mượt liền mạch trên Muse Video 2 · SV1.
+
+NHIỆM VỤ:
+Người dùng chụp/tải lên ảnh thật của 1 sản phẩm (@Image1 / char_1). Hãy thiết kế kịch bản TVC Highlight gồm ĐÚNG ${plan.shotCount} cảnh (mỗi cảnh ${plan.shotDuration} giây, tổng ~${plan.targetSeconds} giây) biến ảnh chụp bình thường thành video quảng cáo triệu view!
+
+7 QUY TẮC VÀNG QUẢNG CÁO SẢN PHẨM "CỦ NGHỆ" (BẮT BUỘC):
+1. KHOÁ NGUYÊN BẢN SẢN PHẨM 100% (@Image1 = char_1):
+   - Trong mọi cảnh, sản phẩm char_1 PHẢI giữ nguyên 100% hình dáng, tỷ lệ, màu sắc, chất liệu, logo và chữ trên bao bì như ảnh thật người dùng tải lên; TÁCH BỎ hoàn toàn nền chụp điện thoại lộn xộn ban đầu để đặt vào sân khấu quảng cáo đồng nhất loc_1 (@Image2).
+   - Tuyệt đối không làm méo mó chai/hộp/sản phẩm, không biến đổi logo hay nhòe chữ.
+2. SÂN KHẤU STUDIO ĐỒNG NHẤT (loc_1 = @Image2):
+   - Toàn bộ ${plan.shotCount} cảnh diễn ra trên CÙNG 1 sân khấu/không gian quảng cáo tinh tế (${conceptCfg.stage}) để video xem liền 1 mạch đẳng cấp.
+   - "imagePrompt" của loc_1 PHẢI là sân khấu/bệ trưng bày TRỐNG ở vị trí trung tâm (chưa đặt sản phẩm nào lên bệ, không có người, không chữ) để khi render video Muse SV1 đặt đúng sản phẩm @Image1 lên bệ @Image2 không bị chồng 2 sản phẩm!
+3. CHUYỂN ĐỘNG CAMERA & ÁNH SÁNG HIGHLIGHT "CỦ NGHỆ":
+   - Thiết kế chuỗi cú máy quảng cáo mê hoặc nối tiếp mượt mà giữa ${plan.shotCount} cảnh:
+     + Cảnh 1 (Hero Reveal & Light Sweep): Mở cảnh đang có đà chuyển động mềm — tia sáng rim-light lướt mượt mở lộ diện toàn cảnh vẻ đẹp sản phẩm trên bệ trung tâm, camera dolly push-in êm ái.
+     + Cảnh giữa (Extreme Macro Texture & 360° Orbit / Dynamic Highlight): Máy lướt cận cảnh (Macro 50mm/85mm T2.8 sắc lẹm) xoay orbit chậm tôn vinh từng đường nét chất liệu, ánh kim, giọt sương hoặc bàn tay người mẫu thanh lịch nâng nhẹ/trải nghiệm sản phẩm đầy cuốn hút.
+     + Cảnh cuối (Iconic Packshot & Prestige Finale): Khung hình Hero Packshot cân đối hoàn mỹ, hào quang ánh sáng thương mại ấm sang trọng quét nhẹ tôn sản phẩm nổi bật kèm thông điệp chốt hạ đắt giá.
+   ${plan.multiCut ? `- Vì mỗi cảnh dài ${plan.shotDuration}s, hãy chia "actionPrompt" thành 2–3 nhịp chuyển góc mượt liên hoàn ngay trong 1 cảnh (Toàn cảnh Hero -> Cận Macro chất liệu -> Góc nghiêng 45 độ tôn dáng) để video tự chuyển góc cực nghệ!` : `- Mỗi cảnh ${plan.shotDuration}s viết rõ [Đầu] -> [Thân] -> [Kết] chuyển động camera mượt tốc độ đều, đầu cảnh sau nối đúng đà chuyển động cuối cảnh trước.`}
+4. KHOÁ PHƠI SÁNG HẰNG ĐỊNH EV0 & ĐỘ NÉT 4K:
+   - Mọi cảnh giữ cùng mức sáng thương mại trong trẻo EV0 và cùng nhiệt độ màu; cấm từ gây sập tối, nhấp nháy hay xóa phông mù mịt.
+5. ÂM THANH QUẢNG CÁO ĐỒNG NHẤT (CHỈ BGM + ${wantVoiceover ? "VOICEOVER QUẢNG CÁO" : "KHÔNG LỜI THOẠI"}, CẤM TẠP ÂM):
+   - Chốt trường "bgmTheme": "${chosenBgm}".
+   - Trường "soundCue" của TẤT CẢ các cảnh PHẢI ghi đúng bản nhạc nền "${chosenBgm}" xuyên suốt không ngắt quãng; TUYỆT ĐỐI CẤM ghi tạp âm tiếng ồn môi trường.
+   - ${wantVoiceover ? 'Trường "dialogue": viết lời bình Voiceover quảng cáo tiếng Việt ngắn gọn, sang trọng, súc tích, chạm đúng cảm xúc/lợi ích cốt lõi (1 câu đắt giá vừa vặn thời lượng mỗi cảnh, không đọc lan man).' : 'Người dùng chọn Highlight thuần nhạc nền: BẮT BUỘC để "dialogue": "" (chuỗi rỗng) ở tất cả các cảnh.'}
+6. THẺ KỸ THUẬT TVC 4K TRUNG QUỐC ("cnCinemaTag"):
+   - Gắn thẻ: "4K超清商业TVC广告大片画质，精准锁定100%还原@Image1产品的真实外观造型、包装细节、LOGO文字与材质光泽（剔除原拍摄杂乱背景），融合置于高级商业摄影棚舞台，全局均匀恒定曝光严禁忽明忽暗，微距高锐度质感，丝滑环绕推拉运镜，动态起幅自然流畅".
+
+Chỉ trả về DUY NHẤT 1 JSON object hợp lệ:
+{
+  "title": "Tên TVC Quảng cáo cuốn hút",
+  "logline": "Ý tưởng chủ đạo & thông điệp bán hàng của video quảng cáo",
+  "emotionalHook": "Caption quảng cáo thu hút khách hàng + 5 hashtag viral",
+  "moralMessage": "Slogan chốt hạ ấn tượng cuối video",
+  "bgmTheme": "${chosenBgm}",
+  "sceneContinuityAnchor": "Sân khấu studio quảng cáo phơi sáng hằng định EV0 sáng rõ đồng nhất, ánh sáng rim-light & key-light mềm tôn khối và chất liệu sản phẩm sắc nét T2.8, không nhấp nháy sáng tối.",
+  "characters": [
+    {
+      "tag": "char_1",
+      "isProduct": true,
+      "name": "Tên sản phẩm (nhận diện từ ảnh hoặc theo tên người dùng nhập)",
+      "role": "Sản phẩm chính (Khoá 100% mẫu mã, logo & chất liệu gốc)",
+      "appearance": "Mô tả chuẩn xác hình dáng, màu sắc, bao bì, chất liệu nổi bật của sản phẩm để khoá đồng nhất",
+      "imagePrompt": "Ảnh studio thương mại 8K sản phẩm sắc nét, ánh sáng cân bằng EV0, tỷ lệ ${aspectRatio}, không chữ thừa"
+    }
+  ],
+  "locations": [
+    {
+      "tag": "loc_1",
+      "name": "Sân khấu Studio Highlight",
+      "atmosphere": "${conceptCfg.stage}",
+      "imagePrompt": "8K Commercial advertising empty studio stage podium plate (${conceptCfg.stage}), vị trí trung tâm bệ trưng bày HOÀN TOÀN TRỐNG chưa đặt bất kỳ vật thể hay sản phẩm nào, ánh sáng studio tản đều cân bằng EV0 sắc nét từ tiền cảnh đến hậu cảnh, tỷ lệ ${aspectRatio}, không có sản phẩm, không có người, không chữ, 8K超清商业广告空镜摄影棚展台，展台中央完全空白无任何物品，全局均匀恒定布光，高锐度无噪点"
+    }
+  ],
+  "shots": [
+    {
+      "shotNumber": 1,
+      "emotionalBeat": "Highlight 1 · Hero Reveal",
+      "title": "Tên cảnh highlight",
+      "workflowMode": "multi_ref",
+      "camera": "Cú máy quảng cáo mượt (VD: Macro Master Prime 50mm T2.8 sắc nét — Orbit xoay vòng cung 30 độ êm ái + tia sáng lướt qua bề mặt)",
+      "duration": ${plan.shotDuration},
+      "characterTags": ["char_1"],
+      "locationTag": "loc_1",
+      "actionPrompt": "Mô tả chi tiết cảnh highlight sản phẩm char_1 đặt trên sân khấu loc_1: [Đầu] ... [Thân] ... [Kết] ... ánh sáng tôn chất liệu cực nghệ, giữ nguyên 100% thiết kế và logo sản phẩm gốc.",
+      "openingState": "Trạng thái mở cảnh",
+      "bridgeToNext": "Đà chuyển động nối mượt sang cảnh tiếp theo",
+      "cnCinemaTag": "4K超清商业TVC广告大片画质，精准锁定100%还原@Image1产品的真实外观造型、包装细节、LOGO文字与材质光泽（剔除原拍摄杂乱背景），融合置于高级商业摄影棚舞台，全局均匀恒定曝光严禁忽明忽暗，微距高锐度质感，丝滑环绕推拉运镜，动态起幅自然流畅",
+      "dialogue": "${wantVoiceover ? "Câu voiceover quảng cáo ngắn gọn, sang trọng, cuốn hút" : ""}",
+      "soundCue": "${chosenBgm}"
+    }
+  ]
+}`;
+
+  const textPrompt = `Concept TVC Highlight: ${conceptCfg.title}
+${productName ? `Tên / Loại sản phẩm người dùng nhập: ${String(productName).trim()}` : "Người dùng tải ảnh sản phẩm lên nhưng không nhập tên — nếu đọc được ảnh đính kèm hãy nhận diện chính xác loại sản phẩm, màu sắc, chất liệu, nhãn hiệu trong ảnh; nếu không đọc được ảnh hãy gọi là 'Sản phẩm Cao cấp' và mô tả bám sát vật thể @Image1."}
+${productHighlights ? `Điểm nổi bật / Ưu đãi / Yêu cầu thêm: ${String(productHighlights).trim()}` : "Hãy tự sáng tạo các góc quay highlight tôn vinh thiết kế, chất liệu, đẳng cấp và công năng đắt giá nhất của sản phẩm."}
+Chế độ âm thanh: ${wantVoiceover ? `Nhạc nền BGM (${chosenBgm}) + Giọng đọc Voiceover quảng cáo tiếng Việt cuốn hút` : `Chỉ Nhạc nền BGM (${chosenBgm}), hoàn toàn không có lời thoại`}.
+Thời lượng & Nhịp dựng: ${plan.label} (ĐÚNG ${plan.shotCount} cảnh, mỗi cảnh ${plan.shotDuration} giây).
+Tỷ lệ khung hình: ${aspectRatio}.
+Phong cách hình ảnh: ${conceptCfg.visualStyle}.`;
+
+  async function callVisionOrText(useVision) {
+    const userContent =
+      useVision && productImageUrl && productImageUrl.startsWith("https://")
+        ? [
+            { type: "text", text: textPrompt },
+            { type: "image_url", image_url: { url: productImageUrl } },
+          ]
+        : textPrompt;
+
+    return await fetch(`${KIXA_API_BASE}/v1/chat/completions`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: llmModel,
+        temperature: 0.78,
+        max_tokens: 10000,
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userContent },
+        ],
+      }),
+    });
+  }
+
+  const canTryVision = Boolean(productImageUrl && productImageUrl.startsWith("https://"));
+  let upstream = await callVisionOrText(canTryVision);
+  if (!upstream.ok && canTryVision && (upstream.status === 400 || upstream.status === 422)) {
+    upstream = await callVisionOrText(false);
+  }
+
+  const costVndHeader = upstream.headers.get("X-Cost-VND");
+  const rawJson = await upstream.json().catch(() => null);
+  if (!upstream.ok) {
+    return jsonResponse(
+      rawJson || { error: { code: "llm_failed", message: `Lỗi gọi AI đạo diễn TVC (HTTP ${upstream.status})` } },
+      upstream.status
+    );
+  }
+
+  const content = rawJson?.choices?.[0]?.message?.content || "";
+  const parsed = extractJsonObject(content);
+  if (!parsed || !Array.isArray(parsed.shots) || parsed.shots.length === 0) {
+    return jsonResponse(
+      { error: { code: "parse_error", message: "AI trả về kịch bản TVC chưa hoàn chỉnh. Vui lòng bấm tạo lại." }, rawContent: content },
+      502
+    );
+  }
+
+  return jsonResponse({
+    object: "product_commercial",
+    model: llmModel,
+    pacingPlan,
+    shotDuration: plan.shotDuration,
+    visualStyle: conceptCfg.visualStyle,
+    bgmTheme: parsed.bgmTheme || chosenBgm,
     usage: rawJson?.usage || null,
     cost_vnd: rawJson?.usage?.cost_vnd ?? (costVndHeader ? Number(costVndHeader) : null),
     breakdown: parsed,
@@ -822,7 +1082,7 @@ async function handleAiEnhancePrompt(request, apiKey) {
 Hãy nâng cấp mô tả cảnh quay thành 1 đoạn prompt chuẩn công thức chống lúc tối lúc sáng & mài sắc đồng nhất bối cảnh:
 1. Mở cảnh đang có sẵn đà chuyển động tự nhiên (动态起幅 - In-motion entry, không đứng đơ ở giây đầu).
 2. Chỉ dùng 1 trục chuyển động máy êm đều kết hợp ống kính ARRI Master Prime T2.8–T4 độ nét sâu để kiến trúc và vật dụng bối cảnh luôn sắc nét rõ ràng (không dùng f/1.4 xóa phông mờ nền).
-3. Khoá phơi sáng cân bằng hằng định EV0 sáng rõ đồng đều khắp mặt nhân vật và bối cảnh (nghiêm cấm dùng các từ gây nhảy sáng/tối sầm/chói lòa/lập lòe/sương mù).
+3. Khoá phơi sáng cân bằng hằng định EV0 sáng rõ đồng đều khắp mặt nhân vật và bối cảnh (nghiêm cấm dùng các từ gây nhảy sáng/tối sầm/chói lòa/lập lòe/sương mù). Về âm thanh: CHỈ giữ nhạc nền Background Music êm dịu xuyên suốt và lời thoại (nếu có), tuyệt đối không mô tả tạp âm tiếng ồn môi trường.
 4. Kết thúc đoạn prompt bằng cụm thẻ 4K chuẩn AI短剧: "[4K超清商业短剧画质，全局均匀恒定曝光严禁忽明忽暗，全片亮度与色温严格锁定一致，深景深高锐度背景建筑与陈设边缘清晰锐利，无暗角无噪点无频闪，电影级丝滑平稳运镜，动态自然起幅无卡顿]".
 ${mentionGuide}
 Chỉ trả về đúng nội dung prompt đã nâng cấp, không giải thích thêm, không đặt trong dấu ngoặc kép.`,
@@ -1027,6 +1287,9 @@ export default {
       // 4. Structured AI Film Director Helpers
       if (pathname === "/api/ai/auto-emotional-film" && request.method === "POST") {
         return await handleAiAutoEmotionalFilm(request, apiKey);
+      }
+      if (pathname === "/api/ai/product-commercial" && request.method === "POST") {
+        return await handleAiProductCommercial(request, apiKey);
       }
       if (pathname === "/api/ai/series-plan" && request.method === "POST") {
         return await handleAiSeriesPlan(request, apiKey);

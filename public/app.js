@@ -6,7 +6,7 @@ import {
   findFallbackModel,
   collectShotReferenceAssets,
   buildKixaPayload,
-} from "./kixa-router.js?v=12";
+} from "./kixa-router.js?v=13";
 
 import {
   formatVnd,
@@ -17,7 +17,7 @@ import {
   mergeFilmInBrowser,
   captureVideoLastFrameBlob,
   VoiceRecorderController,
-} from "./film-exporter.js?v=12";
+} from "./film-exporter.js?v=13";
 
 /* ======================== IndexedDB Storage ======================== */
 const DB_NAME = "KixaCineStudioDB";
@@ -65,6 +65,9 @@ const DEFAULT_4K_VISUAL_STYLE =
 function buildCrispLocationImagePrompt(proj, loc) {
   const style = proj?.visualStyle || DEFAULT_4K_VISUAL_STYLE;
   const detail = loc?.imagePrompt || loc?.atmosphere || loc?.name || "Không gian bối cảnh điện ảnh";
+  if (proj?.projectKind === "product_ad") {
+    return `${style}. Sân khấu studio quảng cáo ${loc?.name || ""}: ${detail}. Bệ trưng bày trung tâm HOÀN TOÀN TRỐNG (chưa đặt bất kỳ sản phẩm hay đồ vật nào ở giữa bệ để chuẩn bị ghép sản phẩm thật lên), đường nét sắc sảo 8K, ánh sáng studio thương mại rim-light & softbox cân bằng EV0 sáng rõ đồng nhất, không có sản phẩm, không có người, không chữ. [8K超清商业TVC广告摄影棚空镜展台，展台正中央完全空白无任何产品物品，全局均匀恒定布光，高锐度无噪点]`;
+  }
   return `${style}. Bối cảnh gốc cố định ${loc?.name || ""}: ${detail}. Đường nét kiến trúc và vật dụng mài sắc rõ ràng đồng nhất từ tiền cảnh đến hậu cảnh, ánh sáng trường quay ba điểm tản đều cân bằng phơi sáng hằng định EV0 (vùng tối sáng rõ chi tiết, vùng sáng êm dịu không cháy sáng, không tối bốn góc vignette, không hạt nhiễu, không sương mờ), hoàn toàn không có người, không chữ. [8K超清商业电影级空镜场景概念图，全局均匀恒定布光，曝光均衡无暗部死黑无高光过曝，建筑与陈设边缘锐利清晰高微对比度，无暗角无雾气无噪点]`;
 }
 
@@ -73,6 +76,8 @@ function createShowcaseProject() {
   return {
     id: "proj_demo_thuthiem",
     title: "Đêm Mưa Thủ Thiêm",
+    bgmPreset: "emotional_piano",
+    bgmTheme: "Nhạc nền Piano mộc & Strings ấm áp sâu lắng 72 BPM xuyên suốt toàn phim",
     aspectRatio: "16:9",
     visualStyle: DEFAULT_4K_VISUAL_STYLE,
     logline:
@@ -195,6 +200,8 @@ function createBlankProject(index = 1) {
   return {
     id: uid("proj"),
     title: `Phim ngắn AI #${index}`,
+    bgmPreset: "auto",
+    bgmTheme: "",
     aspectRatio: "9:16",
     visualStyle: DEFAULT_4K_VISUAL_STYLE,
     logline: "",
@@ -239,6 +246,9 @@ const state = {
   protagonistImageUrl: localStorage.getItem("bach_protagonist_url") || "",
   protagonistThumb: localStorage.getItem("bach_protagonist_thumb") || "",
   protagonistHint: localStorage.getItem("bach_protagonist_hint") || "",
+  productImageUrl: localStorage.getItem("bach_product_url") || "",
+  productThumb: localStorage.getItem("bach_product_thumb") || "",
+  creatorMode: "short_film",
   serverHasDefaultKey: false,
   kvSyncAvailable: false,
   wallet: { balance: null, concurrency: 10, totalUsed: null },
@@ -624,7 +634,11 @@ function renderProtagonistBar() {
 
 function renderScriptTab() {
   renderProtagonistBar();
+  renderProductUploadBar();
+  renderCreatorModeBar();
   const proj = getActiveProject();
+  const bgmSel = document.getElementById("film-bgm-preset");
+  if (bgmSel) bgmSel.value = proj.bgmPreset || "auto";
   document.getElementById("film-title").value = proj.title || "";
   document.getElementById("film-aspect").value = proj.aspectRatio || "16:9";
 
@@ -1223,6 +1237,7 @@ async function runAutoEmotionalFilm() {
         hasUploadedMainImage: Boolean(uploadedMainUrl),
         mainCharacterImageUrl: uploadedMainUrl,
         npcMode,
+        bgmPreset: document.getElementById("auto-bgm-preset")?.value || proj.bgmPreset || "auto",
         cnPromptMode: true,
         aspectRatio: proj.aspectRatio,
         visualStyle: proj.visualStyle,
@@ -1236,7 +1251,10 @@ async function runAutoEmotionalFilm() {
     proj.title = bd.title || "Phim Ngắn AI Đa Chủ Đề";
     proj.logline = bd.logline || "";
     proj.emotionalHook = bd.emotionalHook || "";
+    proj.projectKind = "short_film";
     proj.moralMessage = bd.moralMessage || "";
+    proj.bgmPreset = document.getElementById("auto-bgm-preset")?.value || proj.bgmPreset || "auto";
+    proj.bgmTheme = bd.bgmTheme || proj.bgmTheme || "";
     proj.sceneContinuityAnchor = bd.sceneContinuityAnchor || "";
     proj.cnPromptMode = true;
     proj.pendingEpisodeHint = "";
@@ -1287,6 +1305,7 @@ async function runAutoEmotionalFilm() {
     proj.characters = npcMode === "draw_all_bible" ? rawChars : [mainChar];
     const validCharTagSet = new Set(proj.characters.map((c) => c.tag));
 
+    const prevLocsForCarry = proj.locations || [];
     proj.locations = (bd.locations || []).map((l, i) => ({
       id: uid("loc"),
       tag: l.tag || `loc_${i + 1}`,
@@ -1776,6 +1795,73 @@ function bindEvents() {
     renderStoryboard();
     scheduleSave(true);
   });
+  document.getElementById("film-bgm-preset")?.addEventListener("change", (e) => {
+    getActiveProject().bgmPreset = e.target.value;
+    const autoBgm = document.getElementById("auto-bgm-preset");
+    if (autoBgm && Array.from(autoBgm.options).some((o) => o.value === e.target.value)) {
+      autoBgm.value = e.target.value;
+    }
+    scheduleSave(true);
+    showToast("Đã khoá nhạc nền BGM đồng nhất cho toàn bộ cảnh!", "success");
+  });
+  document.getElementById("auto-bgm-preset")?.addEventListener("change", (e) => {
+    getActiveProject().bgmPreset = e.target.value;
+    const filmBgm = document.getElementById("film-bgm-preset");
+    if (filmBgm) filmBgm.value = e.target.value;
+    scheduleSave(true);
+  });
+  document.querySelectorAll(".js-creator-mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => switchCreatorMode(btn.dataset.mode));
+  });
+  document.getElementById("btn-create-product-ad")?.addEventListener("click", runProductCommercial);
+
+  const prodFileInput = document.getElementById("input-product-file");
+  const prodAvatarBox = document.getElementById("product-avatar-box");
+  if (prodAvatarBox && prodFileInput) {
+    prodAvatarBox.style.cursor = "pointer";
+    prodAvatarBox.addEventListener("click", () => prodFileInput.click());
+  }
+  prodFileInput?.addEventListener("change", async (e) => {
+    const inputEl = e.target;
+    const file = inputEl.files?.[0];
+    if (!file) return;
+    if (!hasEffectiveApiKey()) {
+      inputEl.value = "";
+      openModal("modal-wallet");
+      showToast("Hãy nhập KIXA API Key trước để tải ảnh sản phẩm lên.", "info");
+      return;
+    }
+    const statusEl = document.getElementById("product-status-note");
+    if (statusEl) {
+      statusEl.textContent = "Đang chuẩn hoá HD & tải ảnh Sản phẩm lên KIXA...";
+      statusEl.style.color = "var(--accent-gold)";
+    }
+    try {
+      const { url: uploadedUrl, thumbDataUrl } = await uploadBlobToKixa(file, file.name || "product.jpg", true);
+      state.productImageUrl = uploadedUrl;
+      state.productThumb = thumbDataUrl || "";
+      localStorage.setItem("bach_product_url", uploadedUrl);
+      if (thumbDataUrl) {
+        try { localStorage.setItem("bach_product_thumb", thumbDataUrl); } catch {}
+      }
+      renderProductUploadBar();
+      showToast("Đã tải & khoá mẫu Sản phẩm gốc thành công!", "success");
+    } catch (err) {
+      renderProductUploadBar();
+      showToast(`Lỗi tải ảnh sản phẩm: ${err.message}`, "error");
+    } finally {
+      inputEl.value = "";
+    }
+  });
+  document.getElementById("btn-clear-product")?.addEventListener("click", () => {
+    state.productImageUrl = "";
+    state.productThumb = "";
+    localStorage.removeItem("bach_product_url");
+    localStorage.removeItem("bach_product_thumb");
+    renderProductUploadBar();
+    showToast("Đã xoá ảnh sản phẩm.", "info");
+  });
+
   document.getElementById("film-style").addEventListener("change", (e) => {
     getActiveProject().visualStyle = e.target.value;
     scheduleSave(true);
@@ -2953,6 +3039,7 @@ async function generateSeriesPlan() {
       episodes: (p.episodes || []).map((e, i) => ({ ...e, no: Number(e.no) || i + 1, status: "idle" })),
     };
     scheduleSave(true);
+    switchCreatorMode("series");
     renderSeriesPlan();
     showToast(`Đã lên đề cương ${proj.series.episodes.length} tập!`, "success");
   } catch (err) {
@@ -3045,6 +3132,214 @@ async function makeNextEpisode() {
   } finally {
     btn.disabled = false;
     btn.textContent = prevTxt;
+  }
+}
+
+
+/* ===== CHẾ ĐỘ SÁNG TẠO & XƯỞNG QUẢNG CÁO SẢN PHẨM HIGHLIGHT CỦ NGHỆ ===== */
+function switchCreatorMode(mode) {
+  state.creatorMode = mode || "short_film";
+  renderCreatorModeBar();
+}
+
+function renderCreatorModeBar() {
+  const mode = state.creatorMode || "short_film";
+  document.querySelectorAll(".js-creator-mode-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.mode === mode);
+  });
+  const shortPanel = document.querySelector(".auto-composer-panel");
+  const prodPanel = document.getElementById("product-ad-panel");
+  const seriesPanel = document.getElementById("series-panel");
+  shortPanel?.classList.toggle("hidden", mode !== "short_film");
+  prodPanel?.classList.toggle("hidden", mode !== "product_ad");
+  seriesPanel?.classList.toggle("hidden", mode !== "series");
+}
+
+function renderProductUploadBar() {
+  const imgEl = document.getElementById("product-preview-img");
+  const placeholderEl = document.getElementById("product-placeholder-text");
+  const clearBtn = document.getElementById("btn-clear-product");
+  const statusEl = document.getElementById("product-status-note");
+  if (!imgEl || !placeholderEl || !clearBtn || !statusEl) return;
+
+  if (state.productImageUrl) {
+    imgEl.src = state.productThumb || proxyMediaUrl(state.productImageUrl);
+    imgEl.onerror = () => {
+      if (imgEl.src !== state.productImageUrl && state.productImageUrl.startsWith("http")) {
+        imgEl.src = state.productImageUrl;
+      }
+    };
+    imgEl.classList.remove("hidden");
+    placeholderEl.classList.add("hidden");
+    clearBtn.classList.remove("hidden");
+    statusEl.textContent = "Đã khoá mẫu Sản phẩm gốc (@Image1) · Sẵn sàng dựng TVC Highlight củ nghệ!";
+    statusEl.style.color = "var(--accent-gold)";
+  } else {
+    imgEl.removeAttribute("src");
+    imgEl.classList.add("hidden");
+    placeholderEl.classList.remove("hidden");
+    clearBtn.classList.add("hidden");
+    statusEl.textContent = "Bấm để chụp ảnh sản phẩm trực tiếp hoặc chọn ảnh từ thư viện";
+    statusEl.style.color = "";
+  }
+}
+
+async function runProductCommercial() {
+  if (!hasEffectiveApiKey()) {
+    openModal("modal-wallet");
+    showToast("Hãy nhập KIXA API Key trước để dựng video quảng cáo sản phẩm.", "info");
+    return;
+  }
+  if (!state.productImageUrl) {
+    document.getElementById("input-product-file")?.click();
+    showToast("Hãy chụp hoặc chọn 1 ảnh sản phẩm trước để AI khoá đúng mẫu sản phẩm!", "info");
+    return;
+  }
+
+  const btn = document.getElementById("btn-create-product-ad");
+  const prevText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Đạo diễn TVC đang phân tích sản phẩm & thiết kế góc quay Highlight 4K...";
+
+  try {
+    const concept = document.getElementById("product-ad-concept").value;
+    const pacingPlan = document.getElementById("product-ad-pacing").value;
+    const audioMode = document.getElementById("product-ad-audio").value;
+    const bgmPreset = document.getElementById("product-ad-bgm").value;
+    const aspectRatio = document.getElementById("product-ad-aspect").value || "9:16";
+    const stageMode = document.getElementById("product-ad-stage").value || "product_plus_stage";
+    const productName = document.getElementById("product-name-input").value.trim();
+    const productHighlights = document.getElementById("product-usp-input").value.trim();
+
+    const res = await apiFetch("/api/ai/product-commercial", {
+      method: "POST",
+      body: JSON.stringify({
+        concept,
+        pacingPlan,
+        productName,
+        productHighlights,
+        productImageUrl: state.productImageUrl,
+        audioMode,
+        bgmPreset,
+        aspectRatio,
+        llmModel: document.getElementById("ai-llm-model").value,
+      }),
+    });
+
+    const bd = res.breakdown;
+    const defaultShotDur = Number(res.shotDuration) || 8;
+
+    // Create a dedicated fresh TVC project if current project already has rendered videos, else reuse active blank project
+    let proj = getActiveProject();
+    if (proj.shots && proj.shots.some((sh) => Boolean(sh.videoUrl))) {
+      proj = createBlankProject(state.projects.length + 1);
+      state.projects.unshift(proj);
+      state.activeProjectId = proj.id;
+    }
+
+    proj.projectKind = "product_ad";
+    proj.title = bd.title || (productName ? `TVC Highlight · ${productName}` : "TVC Quảng Cáo Sản Phẩm");
+    proj.aspectRatio = aspectRatio;
+    proj.visualStyle = res.visualStyle || DEFAULT_4K_VISUAL_STYLE;
+    proj.logline = bd.logline || "";
+    proj.emotionalHook = bd.emotionalHook || "";
+    proj.moralMessage = bd.moralMessage || "";
+    proj.bgmPreset = audioMode === "bgm_only" ? "bgm_only_no_voice" : bgmPreset;
+    proj.bgmTheme = res.bgmTheme || bd.bgmTheme || "";
+    proj.sceneContinuityAnchor = bd.sceneContinuityAnchor || "";
+    proj.cnPromptMode = true;
+
+    const presetEl = document.getElementById("global-preset-select");
+    if (presetEl) presetEl.value = "muse_70d";
+
+    const rawProd = (bd.characters || [])[0] || {};
+    const productHero = {
+      id: uid("char"),
+      tag: "char_1",
+      isProduct: true,
+      name: rawProd.name || productName || "Sản phẩm chính",
+      role: rawProd.role || "Sản phẩm chính (Khoá 100% mẫu gốc @Image1)",
+      appearance: rawProd.appearance || productHighlights || "Giữ nguyên 100% thiết kế, logo và chất liệu sản phẩm gốc",
+      imagePrompt: rawProd.imagePrompt || "",
+      imageUrl: state.productImageUrl,
+      status: "ready",
+    };
+    proj.characters = [productHero];
+
+    proj.locations = (bd.locations || []).slice(0, 1).map((l, i) => ({
+      id: uid("loc"),
+      tag: l.tag || `loc_${i + 1}`,
+      name: l.name || "Sân khấu Studio Highlight",
+      atmosphere: l.atmosphere || "",
+      imagePrompt: l.imagePrompt || l.atmosphere || "",
+      imageUrl: "",
+      status: "idle",
+    }));
+
+    const defaultLocTag = proj.locations[0]?.tag || "";
+    proj.shots = (bd.shots || []).map((sh, i) => ({
+      id: uid("shot"),
+      emotionalBeat: sh.emotionalBeat || `Highlight ${i + 1}`,
+      title: sh.title || `Cảnh Highlight ${i + 1}`,
+      workflowMode: "multi_ref",
+      modelId: pickRecommendedModelId("multi_ref", "muse_70d", state.models),
+      camera: sh.camera || "Macro Master Prime 50mm T2.8 — Orbit xoay vòng cung êm ái + tia sáng rim-light lướt mượt",
+      duration: Number(sh.duration) || defaultShotDur,
+      quality: "720p",
+      enableAudio: true,
+      characterTags: ["char_1"],
+      locationTag: sh.locationTag || defaultLocTag,
+      startFrameUrl: "",
+      endFrameUrl: "",
+      extendVideoUrl: "",
+      audioUrl: "",
+      actionPrompt: sh.actionPrompt || "",
+      cnCinemaTag: sh.cnCinemaTag || "",
+      dialogue: audioMode === "bgm_only" ? "" : (sh.dialogue || ""),
+      soundCue: sh.soundCue || proj.bgmTheme || "",
+      estimatedCost: null,
+      generationId: null,
+      generationCode: null,
+      status: "idle",
+      progress: 0,
+      videoUrl: "",
+      errorMsg: "",
+    }));
+
+    scheduleSave(true);
+    renderAll();
+    refreshWalletBalance(true);
+
+    // Optionally draw the 8K empty studio stage plate (@Image2) so every highlight cut shares the exact same luxury stage
+    if (stageMode === "product_plus_stage" && proj.locations.length > 0) {
+      const stageLoc = proj.locations[0];
+      stageLoc.status = "rendering";
+      renderBibleTab();
+      btn.textContent = "Đang dựng Sân khấu Studio 8K đặt sản phẩm (160 đ)...";
+      try {
+        stageLoc.imageUrl = await generateMuseImage({
+          prompt: buildCrispLocationImagePrompt(proj, stageLoc),
+          aspectRatio: proj.aspectRatio,
+        });
+        stageLoc.status = "ready";
+      } catch {
+        stageLoc.status = "idle";
+      }
+      scheduleSave(true);
+      renderAll();
+      refreshWalletBalance(true);
+    }
+
+    switchTab("storyboard");
+    showToast(
+      `Đã dựng xong TVC "${proj.title}" (${proj.shots.length} cảnh Highlight)! Bấm "Render Nối Liền Mạch" để xuất video ngay.`,
+      "success"
+    );
+  } catch (err) {
+    showToast(err.message || "Lỗi tạo kịch bản quảng cáo sản phẩm", "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = prevText;
   }
 }
 
