@@ -635,8 +635,13 @@ async function encodeOfflineCFR({
   aenc.configure({ codec: "mp4a.40.2", sampleRate: SR, numberOfChannels: 2, bitrate: 160000 });
 
   // Giải mã âm thanh từng cảnh -> ghép thành 1 dòng PCM liên tục
-  const segFrames = preparedVideos.map((v) => {
-    const d = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 5;
+  const segFrames = preparedVideos.map((v, i) => {
+    const sourceDuration = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 5;
+    const requestedDuration = Number(readyShots[i]?.duration);
+    // Respect the storyboard's planned duration; providers may return a slightly longer clip.
+    const d = Number.isFinite(requestedDuration) && requestedDuration > 0
+      ? Math.min(sourceDuration, requestedDuration)
+      : sourceDuration;
     return Math.max(1, Math.floor(d * FPS));
   });
   const totalVideoFrames = segFrames.reduce((a, b) => a + b, 0);
@@ -664,8 +669,10 @@ async function encodeOfflineCFR({
           pcmR[sampleCursor + n] = r[src] * g;
         }
       }
-    } catch {
-      /* clip không có âm thanh: để im lặng */
+    } catch (err) {
+      // Never silently publish a film with missing audio. Abort offline encoding so
+      // the caller can use the realtime media-element audio path instead.
+      throw new Error(`Không giải mã được âm thanh cảnh ${i + 1}; chuyển sang bộ ghép dự phòng: ${err?.message || "audio decode failed"}`);
     }
     sampleCursor += segLen;
   }
