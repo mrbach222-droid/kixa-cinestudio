@@ -342,6 +342,146 @@ function createWebGLMasteringFilter(initW, initH) {
  * Stitches all rendered video shots into a single unified video file (.mp4 on Safari/modern Chrome, .webm fallback)
  * with audio mixing, real-time Auto-Exposure Luminance Lock, 5-Tap Studio Unsharp Clarity, and optional Vietnamese subtitles.
  */
+
+async function canEncodeOfflineCFR(width, height) {
+  try {
+    if (!window.VideoEncoder || !window.AudioEncoder || !window.VideoFrame || !window.AudioData) return false;
+    const v = await VideoEncoder.isConfigSupported({ codec: "avc1.64002A", width, height, bitrate: 8_000_000, framerate: 30 });
+    const a = await AudioEncoder.isConfigSupported({ codec: "mp4a.40.2", sampleRate: 48000, numberOfChannels: 2, bitrate: 128000 });
+    return Boolean(v.supported && a.supported);
+  } catch {
+    return false;
+  }
+}
+
+function seekVideoTo(vid, t) {
+  return new Promise((resolve) => {
+    let done = false;
+    const fin = () => { if (done) return; done = true; vid.removeEventListener("seeked", fin); resolve(); };
+    vid.addEventListener("seeked", fin);
+    setTimeout(fin, 2500);
+    try { vid.currentTime = t; } catch { fin(); }
+  });
+}
+
+async function encodeOfflineCFR({
+  width, height, canvas, audioCtx, preparedVideos, preparedBlobs, readyShots,
+  paintVideoFrame, lumaMeter, masterClarity, clipInitialGains, targetLuma, onProgress, bitrate,
+}) {
+  const { Muxer, ArrayBufferTarget } = await import("./vendor/mp4-muxer.mjs");
+  const FPS = 30;
+  const SR = 48000;
+  const target = new ArrayBufferTarget();
+  const muxer = new Muxer({
+    target,
+    video: { codec: "avc", width, height, frameRate: FPS },
+    audio: { codec: "aac", numberOfChannels: 2, sampleRate: SR },
+    fastStart: "in-memory",
+  });
+
+  let encError = null;
+  const venc = new VideoEncoder({
+    output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+    error: (e) => { encError = e; },
+  });
+  venc.configure({ codec: "avc1.64002A", width, height, bitrate, framerate: FPS, latencyMode: "quality" });
+  const aenc = new AudioEncoder({
+    output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+    error: (e) => { encError = e; },
+  });
+  aenc.configure({ codec: "mp4a.40.2", sampleRate: SR, numberOfChannels: 2, bitrate: 160000 });
+
+  // Giải mã âm thanh từng cảnh -> ghép thành 1 dòng PCM liên tục
+  const segFrames = preparedVideos.map((v) => {
+    const d = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 5;
+    return Math.max(1, Math.floor(d * FPS));
+  });
+  const totalVideoFrames = segFrames.reduce((a, b) => a + b, 0);
+  const totalSamples = Math.ceil((totalVideoFrames / FPS) * SR);
+  const pcmL = new Float32Array(totalSamples);
+  const pcmR = new Float32Array(totalSamples);
+  let sampleCursor = 0;
+  for (let i = 0; i < preparedVideos.length; i++) {
+    const segLen = Math.round((segFrames[i] / FPS) * SR);
+    try {
+      const ab = await preparedBlobs[i].arrayBuffer();
+      const decoded = await audioCtx.decodeAudioData(ab);
+      const ratio = decoded.sampleRate / SR;
+      const l = decoded.getChannelData(0);
+      const r = decoded.numberOfChannels > 1 ? decoded.getChannelData(1) : l;
+      const fade = Math.round(SR * 0.012);
+      for (let n = 0; n < segLen; n++) {
+        const src = Math.floor(n * ratio);
+        if (src >= l.length) break;
+        let g = 1;
+        if (n < fade) g = n / fade;
+        else if (segLen - n < fade) g = (segLen - n) / fade;
+        if (sampleCursor + n < totalSamples) {
+          pcmL[sampleCursor + n] = l[src] * g;
+          pcmR[sampleCursor + n] = r[src] * g;
+        }
+      }
+    } catch {
+      /* clip không có âm thanh: để im lặng */
+    }
+    sampleCursor += segLen;
+  }
+
+  // Video: tua đúng từng khung hình -> 30fps cố định tuyệt đối
+  let frameIndex = 0;
+  for (let i = 0; i < preparedVideos.length; i++) {
+    const vid = preparedVideos[i];
+    const shot = readyShots[i];
+    vid.pause();
+    let gain = clipInitialGains[i] || 1.0;
+    for (let k = 0; k < segFrames[i]; k++) {
+      if (encError) throw encError;
+      await seekVideoTo(vid, Math.min(k / FPS, Math.max(0, (vid.duration || 1) - 0.001)));
+      if (masterClarity && lumaMeter && k % 3 === 0) {
+        const liveY = lumaMeter.measure(vid);
+        const desired = Math.min(1.38, Math.max(0.76, targetLuma / Math.max(32, liveY)));
+        gain = gain * 0.88 + desired * 0.12;
+      }
+      paintVideoFrame(vid, shot, gain);
+      const vf = new VideoFrame(canvas, {
+        timestamp: Math.round((frameIndex * 1e6) / FPS),
+        duration: Math.round(1e6 / FPS),
+      });
+      venc.encode(vf, { keyFrame: frameIndex % 60 === 0 });
+      vf.close();
+      frameIndex += 1;
+      while (venc.encodeQueueSize > 6) await new Promise((r) => setTimeout(r, 4));
+      if (frameIndex % 15 === 0) {
+        onProgress?.(
+          38 + Math.round((frameIndex / totalVideoFrames) * 56),
+          `Đang mã hoá khung hình chuẩn 30fps: cảnh ${i + 1}/${preparedVideos.length} (${Math.round((frameIndex / totalVideoFrames) * 100)}%)`
+        );
+      }
+    }
+  }
+
+  // Audio
+  const CHUNK = SR; // 1 giây / lần
+  for (let off = 0; off < totalSamples; off += CHUNK) {
+    const n = Math.min(CHUNK, totalSamples - off);
+    const planar = new Float32Array(n * 2);
+    planar.set(pcmL.subarray(off, off + n), 0);
+    planar.set(pcmR.subarray(off, off + n), n);
+    const ad = new AudioData({
+      format: "f32-planar", sampleRate: SR, numberOfFrames: n, numberOfChannels: 2,
+      timestamp: Math.round((off / SR) * 1e6), data: planar,
+    });
+    aenc.encode(ad);
+    ad.close();
+  }
+
+  await venc.flush();
+  await aenc.flush();
+  if (encError) throw encError;
+  muxer.finalize();
+  return { blob: new Blob([target.buffer], { type: "video/mp4" }), extension: "mp4" };
+}
+
 export async function mergeFilmInBrowser({
   shots,
   project,
@@ -426,6 +566,7 @@ export async function mergeFilmInBrowser({
   // Pre-fetch & pre-decode all video clips BEFORE starting MediaRecorder so cuts have zero stall and zero black flash
   const localBlobUrls = [];
   const preparedVideos = [];
+  const preparedBlobs = [];
   for (let i = 0; i < readyShots.length; i++) {
     onProgress?.(
       Math.round((i / readyShots.length) * 38),
@@ -441,6 +582,7 @@ export async function mergeFilmInBrowser({
     const blob = await resp.blob();
     const bUrl = URL.createObjectURL(blob);
     localBlobUrls.push(bUrl);
+    preparedBlobs.push(blob);
 
     const vid = document.createElement("video");
     vid.src = bUrl;
@@ -513,6 +655,27 @@ export async function mergeFilmInBrowser({
       ctx.fillText(shot.dialogue, width / 2, y, width * 0.86);
     }
   };
+
+  // ===== CHẾ ĐỘ CHUẨN: mã hoá offline từng khung hình, 30fps cố định (CFR), không khựng ở điểm nối =====
+  const offlineOk = await canEncodeOfflineCFR(width, height);
+  if (offlineOk) {
+    try {
+      const result = await encodeOfflineCFR({
+        width, height, canvas, audioCtx, preparedVideos, preparedBlobs, readyShots,
+        paintVideoFrame, lumaMeter, masterClarity, clipInitialGains, targetLuma, onProgress,
+        bitrate: base >= 1080 ? 14_000_000 : 7_000_000,
+      });
+      glMaster?.dispose();
+      localBlobUrls.forEach((u) => URL.revokeObjectURL(u));
+      await audioCtx.close().catch(() => {});
+      onProgress?.(100, "Hoàn tất! Video 30fps chuẩn, không khựng ở các điểm nối.");
+      return result;
+    } catch (err) {
+      console.warn("Offline CFR export failed, fallback to realtime recorder:", err);
+      onProgress?.(38, "Chuyển sang chế độ ghép thời gian thực...");
+      preparedVideos.forEach((v) => { try { v.pause(); v.currentTime = 0; } catch {} });
+    }
+  }
 
   // Paint frame 0 of Shot 1 before recording starts so frame 0 of MP4 is never black
   if (preparedVideos[0]) {
