@@ -635,8 +635,13 @@ async function encodeOfflineCFR({
   aenc.configure({ codec: "mp4a.40.2", sampleRate: SR, numberOfChannels: 2, bitrate: 160000 });
 
   // Giải mã âm thanh từng cảnh -> ghép thành 1 dòng PCM liên tục
-  const segFrames = preparedVideos.map((v) => {
-    const d = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 5;
+  const segFrames = preparedVideos.map((v, i) => {
+    const sourceDuration = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 5;
+    const requestedDuration = Number(readyShots[i]?.duration);
+    // Respect the storyboard's planned duration; providers may return a slightly longer clip.
+    const d = Number.isFinite(requestedDuration) && requestedDuration > 0
+      ? Math.min(sourceDuration, requestedDuration)
+      : sourceDuration;
     return Math.max(1, Math.floor(d * FPS));
   });
   const totalVideoFrames = segFrames.reduce((a, b) => a + b, 0);
@@ -664,8 +669,10 @@ async function encodeOfflineCFR({
           pcmR[sampleCursor + n] = r[src] * g;
         }
       }
-    } catch {
-      /* clip không có âm thanh: để im lặng */
+    } catch (err) {
+      // Never silently publish a film with missing audio. Abort offline encoding so
+      // the caller can use the realtime media-element audio path instead.
+      throw new Error(`Không giải mã được âm thanh cảnh ${i + 1}; chuyển sang bộ ghép dự phòng: ${err?.message || "audio decode failed"}`);
     }
     sampleCursor += segLen;
   }
@@ -934,6 +941,7 @@ export async function mergeFilmInBrowser({
         let sourceNode = null;
         let gainNode = null;
         let rafId = null;
+        let stopTimerId = null;
         let liveExposureGain = clipInitialGains[i] || 1.0;
         let frameTick = 0;
 
@@ -964,8 +972,10 @@ export async function mergeFilmInBrowser({
           // Clip may have no audio track; ignore safely
         }
 
-        vid.onended = () => {
+        const finishClip = () => {
+          if (stopTimerId) clearTimeout(stopTimerId);
           if (rafId) cancelAnimationFrame(rafId);
+          try { vid.pause(); } catch {}
           paintVideoFrame(vid, shot, liveExposureGain);
           try {
             sourceNode?.disconnect();
@@ -974,7 +984,9 @@ export async function mergeFilmInBrowser({
           resolve();
         };
 
+        vid.onended = finishClip;
         vid.onerror = () => {
+          if (stopTimerId) clearTimeout(stopTimerId);
           if (rafId) cancelAnimationFrame(rafId);
           reject(new Error(`Lỗi giải mã video ở cảnh ${i + 1}.`));
         };
@@ -983,6 +995,12 @@ export async function mergeFilmInBrowser({
           .play()
           .then(() => {
             drawFrame();
+            const sourceDuration = Number.isFinite(vid.duration) && vid.duration > 0 ? vid.duration : (Number(shot.duration) || 5);
+            const requestedDuration = Number(shot.duration);
+            const playbackDuration = Number.isFinite(requestedDuration) && requestedDuration > 0
+              ? Math.min(sourceDuration, requestedDuration)
+              : sourceDuration;
+            stopTimerId = setTimeout(finishClip, Math.max(0.1, playbackDuration) * 1000);
           })
           .catch((err) => reject(err));
       });
