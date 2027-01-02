@@ -6,7 +6,7 @@ import {
   findFallbackModel,
   collectShotReferenceAssets,
   buildKixaPayload,
-} from "./kixa-router.js?v=13";
+} from "./kixa-router.js?v=14";
 
 import {
   formatVnd,
@@ -17,7 +17,7 @@ import {
   mergeFilmInBrowser,
   captureVideoLastFrameBlob,
   VoiceRecorderController,
-} from "./film-exporter.js?v=13";
+} from "./film-exporter.js?v=14";
 
 /* ======================== IndexedDB Storage ======================== */
 const DB_NAME = "KixaCineStudioDB";
@@ -249,6 +249,7 @@ const state = {
   productImageUrl: localStorage.getItem("bach_product_url") || "",
   productThumb: localStorage.getItem("bach_product_thumb") || "",
   creatorMode: "short_film",
+  autoEnhanceStoryboard: localStorage.getItem("bach_auto_enhance") !== "0",
   serverHasDefaultKey: false,
   kvSyncAvailable: false,
   wallet: { balance: null, concurrency: 10, totalUsed: null },
@@ -571,6 +572,13 @@ function switchTab(tabName) {
   document.querySelectorAll(".tab-pane").forEach((pane) => {
     pane.classList.toggle("active", pane.id === `pane-${tabName}`);
   });
+  if (tabName === "storyboard") {
+    const chk = document.getElementById("chk-auto-enhance-storyboard");
+    if (chk) chk.checked = state.autoEnhanceStoryboard;
+    if (state.autoEnhanceStoryboard && hasEffectiveApiKey()) {
+      autoEnhanceAllStoryboardPrompts(getActiveProject(), { force: false, notify: false });
+    }
+  }
   if (tabName === "cinema") {
     renderCinemaTab();
   }
@@ -817,6 +825,9 @@ function getModelLabel(modelId, shot = null) {
 
 function renderStoryboard() {
   const proj = getActiveProject();
+  const autoChk = document.getElementById("chk-auto-enhance-storyboard");
+  if (autoChk) autoChk.checked = state.autoEnhanceStoryboard;
+  updateAutoEnhanceHeaderStatus(proj);
   const container = document.getElementById("shots-container");
   const isPortrait = proj.aspectRatio === "9:16";
 
@@ -989,12 +1000,25 @@ function renderStoryboard() {
           </div>
 
           <div class="field-group">
-            <div style="display:flex;justify-content:space-between;align-items:center">
-              <label>Góc máy &amp; Mô tả diễn xuất (Prompt)</label>
-              <button type="button" class="btn btn-ghost btn-xs js-ai-enhance-shot">AI Trau chuốt Prompt</button>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <label>Góc máy &amp; Mô tả diễn xuất (Prompt Đạo diễn)</label>
+              <div style="display:flex;align-items:center;gap:6px">
+                <span class="prompt-polish-badge js-polish-badge ${
+                  shot._enhancing ? "polishing" : shot.promptEnhanced ? "polished" : ""
+                }">${
+                  shot._enhancing
+                    ? "AI đang trau chuốt..."
+                    : shot.promptEnhanced
+                    ? "✓ Đã trau chuốt Đỉnh Cao"
+                    : "Bản thảo gốc"
+                }</span>
+                <button type="button" class="btn btn-ghost btn-xs js-ai-enhance-shot" ${shot._enhancing ? "disabled" : ""}>
+                  ${shot._enhancing ? "Đang viết..." : "AI Trau chuốt lại"}
+                </button>
+              </div>
             </div>
-            <input type="text" class="input-text input-sm js-shot-field" data-field="camera" value="${escapeAttr(shot.camera || "")}" placeholder="Cỡ cảnh & chuyển động camera (VD: Trung cảnh, dolly chậm, 50mm f/1.4)" />
-            <textarea class="input-textarea input-sm js-shot-field" data-field="actionPrompt" rows="2" placeholder="Mô tả hành động, ánh sáng, chuyển động của nhân vật trong cảnh...">${escapeHtml(shot.actionPrompt || "")}</textarea>
+            <input type="text" class="input-text input-sm js-shot-field" data-field="camera" value="${escapeAttr(shot.camera || "")}" placeholder="Cỡ cảnh & chuyển động camera (VD: Trung cảnh Master Prime 35mm T2.8 — Dolly push-in chậm đều)" />
+            <textarea class="input-textarea input-sm js-shot-field" data-field="actionPrompt" rows="3" placeholder="Mô tả hành động, biểu cảm, ánh sáng, chuyển động cuốn hút của cảnh...">${escapeHtml(shot.actionPrompt || "")}</textarea>
           </div>
 
           <div class="form-grid">
@@ -1003,8 +1027,8 @@ function renderStoryboard() {
               <input type="text" class="input-text input-sm js-shot-field" data-field="dialogue" value="${escapeAttr(shot.dialogue || "")}" placeholder="Nhập lời thoại nhân vật (nếu có)..." />
             </div>
             <div class="field-group">
-              <label>Âm thanh môi trường</label>
-              <input type="text" class="input-text input-sm js-shot-field" data-field="soundCue" value="${escapeAttr(shot.soundCue || "")}" placeholder="VD: Tiếng mưa đêm, tiếng piano nhẹ..." />
+              <label>Nhạc nền BGM (Đồng nhất xuyên suốt)</label>
+              <input type="text" class="input-text input-sm js-shot-field" data-field="soundCue" value="${escapeAttr(shot.soundCue || "")}" placeholder="VD: Nhạc nền Piano & Strings 72 BPM xuyên suốt..." />
             </div>
           </div>
 
@@ -1196,8 +1220,9 @@ async function runAiScriptBreakdown() {
     scheduleSave(true);
     renderAll();
     const costNote = res.cost_vnd ? ` (Chi phí AI: ${res.cost_vnd < 1 ? "< 1" : Math.ceil(res.cost_vnd)} đ)` : "";
-    showToast(`Đã tạo kịch bản "${proj.title}" với ${proj.characters.length} nhân vật và ${proj.shots.length} cảnh quay!${costNote}`, "success");
+    showToast(`Đã tạo kịch bản "${proj.title}"! Đang tự động AI trau chuốt Prompt đỉnh cao cho ${proj.shots.length} cảnh...${costNote}`, "success");
     refreshWalletBalance(true);
+    if (state.autoEnhanceStoryboard) autoEnhanceAllStoryboardPrompts(proj, { force: true, notify: true });
   } catch (err) {
     showToast(err.message, "error");
   } finally {
@@ -1361,6 +1386,9 @@ async function runAutoEmotionalFilm() {
 
     const totalSec = proj.shots.reduce((acc, s) => acc + (Number(s.duration) || 5), 0);
     refreshWalletBalance(true);
+    if (state.autoEnhanceStoryboard) {
+      autoEnhanceAllStoryboardPrompts(proj, { force: true, notify: true });
+    }
 
     // Determine which Bible reference images actually need to be drawn via Muse Image (160 đ/image)
     const charsToDraw =
@@ -1538,6 +1566,13 @@ async function submitSingleShotGeneration(shot, allowFailover = true) {
   renderStoryboard();
 
   try {
+    if (state.autoEnhanceStoryboard && !shot.promptEnhanced && !shot.promptUserEdited && (shot.actionPrompt || shot.title)) {
+      try {
+        await enhanceSingleShotPrompt(shot, proj, { force: false, silent: true });
+      } catch {
+        // Proceed cleanly with existing prompt if LLM transient timeout occurs
+      }
+    }
     const refs = collectShotReferenceAssets(shot, proj);
     await ensureHttpsUrlsForProjectAssets([...refs.map((r) => r.url), shot.audioUrl].filter(Boolean));
 
@@ -2300,6 +2335,25 @@ function bindEvents() {
     showToast("Đã cập nhật máy chủ tối ưu cho toàn bộ các cảnh!", "success");
   });
 
+  document.getElementById("chk-auto-enhance-storyboard")?.addEventListener("change", (e) => {
+    state.autoEnhanceStoryboard = Boolean(e.target.checked);
+    localStorage.setItem("bach_auto_enhance", state.autoEnhanceStoryboard ? "1" : "0");
+    const proj = getActiveProject();
+    updateAutoEnhanceHeaderStatus(proj);
+    if (state.autoEnhanceStoryboard && hasEffectiveApiKey()) {
+      autoEnhanceAllStoryboardPrompts(proj, { force: false, notify: true });
+    }
+  });
+
+  document.getElementById("btn-enhance-all-shots")?.addEventListener("click", async () => {
+    if (!hasEffectiveApiKey()) {
+      openModal("modal-wallet");
+      showToast("Hãy nhập KIXA API Key trước để AI trau chuốt toàn bộ Prompt.", "info");
+      return;
+    }
+    await autoEnhanceAllStoryboardPrompts(getActiveProject(), { force: true, notify: true });
+  });
+
   document.getElementById("btn-open-catalog").addEventListener("click", () => {
     state.catalogTargetShotId = null;
     renderCatalogModalList();
@@ -2444,6 +2498,9 @@ function bindEvents() {
     if (e.target.classList.contains("js-shot-field")) {
       const field = e.target.dataset.field;
       shot[field] = field === "duration" ? Number(e.target.value) : e.target.value;
+      if (field === "actionPrompt") {
+        shot.promptUserEdited = Boolean(shot.promptEnhanced);
+      }
       if (field === "duration" || field === "quality") {
         shot.estimatedCost = null;
       }
@@ -2661,40 +2718,7 @@ function bindEvents() {
         openModal("modal-wallet");
         return;
       }
-      const btn = e.target.closest(".js-ai-enhance-shot");
-      btn.disabled = true;
-      btn.textContent = "Đang viết...";
-      try {
-        const model = state.models.find((m) => m.id === shot.modelId);
-        const refs = collectShotReferenceAssets(shot, proj);
-        const mentionTokens = refs.map((r, i) => ({
-          token: `@Image${i + 1}`,
-          label: r.label,
-        }));
-        const res = await apiFetch("/api/ai/enhance-prompt", {
-          method: "POST",
-          body: JSON.stringify({
-            prompt: shot.actionPrompt || shot.title,
-            camera: shot.camera,
-            dialogue: shot.dialogue,
-            soundCue: shot.soundCue,
-            visualStyle: proj.visualStyle,
-            mentionTokens,
-            llmModel: document.getElementById("ai-llm-model").value,
-          }),
-        });
-        if (res.prompt) {
-          shot.actionPrompt = res.prompt;
-          scheduleSave(false);
-          renderStoryboard();
-          showToast("Đã nâng cấp mô tả cảnh chuẩn điện ảnh!", "success");
-        }
-      } catch (err) {
-        showToast(err.message, "error");
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "AI Trau chuốt Prompt";
-      }
+      await enhanceSingleShotPrompt(shot, proj, { force: true, silent: false });
       return;
     }
 
@@ -3330,6 +3354,9 @@ async function runProductCommercial() {
       refreshWalletBalance(true);
     }
 
+    if (state.autoEnhanceStoryboard) {
+      autoEnhanceAllStoryboardPrompts(proj, { force: true, notify: false });
+    }
     switchTab("storyboard");
     showToast(
       `Đã dựng xong TVC "${proj.title}" (${proj.shots.length} cảnh Highlight)! Bấm "Render Nối Liền Mạch" để xuất video ngay.`,
@@ -3343,7 +3370,192 @@ async function runProductCommercial() {
   }
 }
 
+
+/* ===== TỰ ĐỘNG KÍCH HOẠT AI TRAU CHUỐT PROMPT ĐỈNH CAO CHO STORYBOARD ===== */
+function updateAutoEnhanceHeaderStatus(proj) {
+  const el = document.getElementById("auto-enhance-status-text");
+  const btn = document.getElementById("btn-enhance-all-shots");
+  if (!el || !proj) return;
+  const shots = proj.shots || [];
+  if (!shots.length) {
+    el.textContent = "Chưa có cảnh nào";
+    return;
+  }
+  const running = shots.filter((x) => x._enhancing).length;
+  const done = shots.filter((x) => x.promptEnhanced).length;
+  if (running > 0) {
+    el.textContent = `AI đang trau chuốt Prompt đỉnh cao: xong ${done}/${shots.length} cảnh...`;
+    el.style.color = "var(--accent-gold)";
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = `Đang trau chuốt (${done}/${shots.length})...`;
+    }
+  } else {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "AI Trau Chuốt Lại Toàn Bộ Cảnh";
+    }
+    if (done === shots.length) {
+      el.textContent = `✓ Đã tự động AI trau chuốt Đỉnh Cao ${done}/${shots.length} cảnh`;
+      el.style.color = "#7ddc9a";
+    } else {
+      el.textContent = state.autoEnhanceStoryboard
+        ? `Tự động trau chuốt đang BẬT (${done}/${shots.length} cảnh đã trau chuốt)`
+        : `Tự động trau chuốt đang TẮT (${done}/${shots.length} cảnh đã trau chuốt)`;
+      el.style.color = "";
+    }
+  }
+}
+
+function syncShotCardPolishDom(shot) {
+  const card = document.querySelector(`[data-shot-id="${shot.id}"]`);
+  if (!card) return;
+  const badge = card.querySelector(".js-polish-badge");
+  const btn = card.querySelector(".js-ai-enhance-shot");
+  const ta = card.querySelector('textarea[data-field="actionPrompt"]');
+  if (badge) {
+    badge.className = `prompt-polish-badge js-polish-badge ${
+      shot._enhancing ? "polishing" : shot.promptEnhanced ? "polished" : ""
+    }`;
+    badge.textContent = shot._enhancing
+      ? "AI đang trau chuốt..."
+      : shot.promptEnhanced
+      ? "✓ Đã trau chuốt Đỉnh Cao"
+      : "Bản thảo gốc";
+  }
+  if (btn) {
+    btn.disabled = Boolean(shot._enhancing);
+    btn.textContent = shot._enhancing ? "Đang viết..." : "AI Trau chuốt lại";
+  }
+  if (ta && !shot._enhancing && document.activeElement !== ta) {
+    ta.value = shot.actionPrompt || "";
+  }
+}
+
+async function enhanceSingleShotPrompt(shot, proj, { force = false, silent = false } = {}) {
+  if (!shot || !proj || !hasEffectiveApiKey()) return;
+  if (shot._enhancePromise) {
+    return await shot._enhancePromise;
+  }
+  if (!force && shot.promptEnhanced) return;
+  const baseText = (shot.actionPrompt || shot.title || "").trim();
+  if (!baseText) return;
+
+  shot._enhancing = true;
+  syncShotCardPolishDom(shot);
+  updateAutoEnhanceHeaderStatus(proj);
+
+  shot._enhancePromise = (async () => {
+    try {
+      const shots = proj.shots || [];
+      const idx = shots.findIndex((x) => x.id === shot.id);
+      const prevShot = idx > 0 ? shots[idx - 1] : null;
+      const nextShot = idx >= 0 && idx < shots.length - 1 ? shots[idx + 1] : null;
+
+      const activeChars = (proj.characters || []).filter((c) => (shot.characterTags || []).includes(c.tag));
+      const characterDetails = activeChars
+        .map((c) => `${c.name} (${c.role || "chủ thể"}: ${c.appearance || ""})`)
+        .join("; ");
+      const loc = (proj.locations || []).find((l) => l.tag === shot.locationTag) || proj.locations?.[0];
+      const locationInfo = loc ? `${loc.name}${loc.atmosphere ? ` — ${loc.atmosphere}` : ""}` : "";
+
+      const refs = collectShotReferenceAssets(shot, proj);
+      const mentionTokens = refs.map((r, i) => ({
+        token: `@Image${i + 1}`,
+        label: r.label,
+      }));
+
+      const llmModel = document.getElementById("ai-llm-model")?.value || "deepseek/deepseek-v4.1-flash-1214";
+      const res = await apiFetch("/api/ai/enhance-prompt", {
+        method: "POST",
+        body: JSON.stringify({
+          prompt: baseText,
+          title: shot.title || "",
+          emotionalBeat: shot.emotionalBeat || "",
+          shotNumber: idx >= 0 ? idx + 1 : 1,
+          totalShots: shots.length || 1,
+          duration: Number(shot.duration) || 10,
+          camera: shot.camera || "",
+          dialogue: shot.dialogue || "",
+          soundCue: shot.soundCue || proj.bgmTheme || "",
+          visualStyle: proj.visualStyle || "",
+          projectTitle: proj.title || "",
+          projectLogline: proj.logline || "",
+          projectKind: proj.projectKind || "short_film",
+          characterDetails,
+          locationInfo,
+          prevShotSummary: prevShot
+            ? `${prevShot.title || ""}: ${(prevShot.bridgeToNext || prevShot.actionPrompt || "").slice(0, 220)}`
+            : "",
+          nextShotSummary: nextShot
+            ? `${nextShot.title || ""}: ${(nextShot.openingState || nextShot.actionPrompt || "").slice(0, 220)}`
+            : "",
+          mentionTokens,
+          llmModel,
+        }),
+      });
+
+      if (res?.prompt) {
+        shot.actionPrompt = res.prompt;
+        shot.promptEnhanced = true;
+        shot.promptUserEdited = false;
+        scheduleSave(false);
+        if (!silent) {
+          showToast(`Đã trau chuốt Prompt Đỉnh Cao cho cảnh "${shot.title || idx + 1}"!`, "success");
+        }
+      }
+    } catch (err) {
+      if (!silent) showToast(err.message || "Lỗi AI trau chuốt Prompt", "error");
+    } finally {
+      shot._enhancing = false;
+      shot._enhancePromise = null;
+      syncShotCardPolishDom(shot);
+      updateAutoEnhanceHeaderStatus(proj);
+    }
+  })();
+
+  return await shot._enhancePromise;
+}
+
+async function autoEnhanceAllStoryboardPrompts(proj, { force = false, notify = false } = {}) {
+  if (!proj || !hasEffectiveApiKey()) return;
+  const targets = (proj.shots || []).filter(
+    (sh) => (force || (!sh.promptEnhanced && !sh.promptUserEdited)) && !sh._enhancing && (sh.actionPrompt || sh.title)
+  );
+  if (!targets.length) {
+    updateAutoEnhanceHeaderStatus(proj);
+    if (notify && force) showToast("Tất cả các cảnh đều đã được AI trau chuốt!", "info");
+    return;
+  }
+
+  updateAutoEnhanceHeaderStatus(proj);
+  const queue = [...targets];
+  const concurrency = Math.min(3, queue.length);
+  await Promise.all(
+    Array.from({ length: concurrency }, async () => {
+      while (queue.length > 0) {
+        const nextShot = queue.shift();
+        if (nextShot) {
+          await enhanceSingleShotPrompt(nextShot, proj, { force, silent: true });
+        }
+      }
+    })
+  );
+  scheduleSave(true);
+  updateAutoEnhanceHeaderStatus(proj);
+  if (notify) {
+    showToast(`Đã tự động AI trau chuốt Prompt cuốn hút cho toàn bộ ${targets.length} cảnh!`, "success");
+  }
+}
+
 async function initStudio() {
+  // Khoá cố định khung hình trên iPhone (chặn Safari tự zoom cử chỉ & kéo lệch ngang sau khi đóng bàn phím)
+  document.addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });
+  document.addEventListener("gesturechange", (e) => e.preventDefault(), { passive: false });
+  document.addEventListener("focusout", () => {
+    if (window.scrollX !== 0) window.scrollTo(0, window.scrollY);
+  });
+
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch(() => {});
   }
@@ -3359,7 +3571,10 @@ async function initStudio() {
     state.activeProjectId = demo.id;
   }
 
-  state.projects.forEach((pr) => { if (pr.visualStyle === LEGACY_GRAIN_STYLE) pr.visualStyle = DEFAULT_4K_VISUAL_STYLE; });
+  state.projects.forEach((pr) => {
+    if (pr.visualStyle === LEGACY_GRAIN_STYLE) pr.visualStyle = DEFAULT_4K_VISUAL_STYLE;
+    (pr.shots || []).forEach((sh) => { delete sh._enhancing; delete sh._enhancePromise; });
+  });
   bindEvents();
   renderAll();
 

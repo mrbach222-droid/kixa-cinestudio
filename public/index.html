@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#101216" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=13" />
+  <link rel="stylesheet" href="/styles.css?v=14" />
 </head>
 <body>
   <div class="app-shell">
@@ -511,6 +511,17 @@
           <button type="button" id="btn-open-catalog" class="btn btn-ghost btn-xs">Tra cứu Máy chủ KIXA</button>
         </div>
 
+        <div class="preset-bar auto-enhance-bar">
+          <label class="checkbox-inline" style="font-weight:600;color:var(--accent-gold)">
+            <input type="checkbox" id="chk-auto-enhance-storyboard" checked />
+            <span>Tự động kích hoạt AI Trau chuốt Prompt Đỉnh Cao cho tất cả cảnh (Tăng chiều sâu diễn xuất &amp; sức hút thị giác)</span>
+          </label>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span class="field-hint" id="auto-enhance-status-text" style="margin:0">Sẵn sàng tự động trau chuốt mọi cảnh</span>
+            <button type="button" id="btn-enhance-all-shots" class="btn btn-secondary btn-xs">AI Trau Chuốt Lại Toàn Bộ Cảnh</button>
+          </div>
+        </div>
+
         <div class="shots-list" id="shots-container"></div>
       </section>
 
@@ -741,6 +752,6 @@
   <!-- Toast Notification Container -->
   <div class="toast-stack" id="toast-stack" role="status" aria-live="polite"></div>
 
-  <script type="module" src="/app.js?v=13"></script>
+  <script type="module" src="/app.js?v=14"></script>
 </body>
 </html>

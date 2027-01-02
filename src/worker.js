@@ -1050,20 +1050,73 @@ async function handleAiEnhancePrompt(request, apiKey) {
 
   const {
     prompt = "",
+    title = "",
+    emotionalBeat = "",
+    shotNumber = 1,
+    totalShots = 1,
+    duration = 10,
     camera = "",
     dialogue = "",
     soundCue = "",
     visualStyle = "",
+    projectTitle = "",
+    projectLogline = "",
+    projectKind = "short_film",
+    characterDetails = "",
+    locationInfo = "",
+    prevShotSummary = "",
+    nextShotSummary = "",
     mentionTokens = [],
-    llmModel = "z-ai/glm-5.3-flash",
+    llmModel = "deepseek/deepseek-v4.1-flash-1214",
   } = payload;
 
+  const isProductAd = projectKind === "product_ad";
   const mentionGuide =
     Array.isArray(mentionTokens) && mentionTokens.length > 0
-      ? `BẮT BUỘC giữ/chèn đúng các thẻ tham chiếu sau vào câu mô tả đúng vai trò của chúng: ${mentionTokens
+      ? `BẮT BUỘC giữ/chèn chính xác các thẻ tham chiếu sau vào tự nhiên trong câu mô tả đúng vai trò của chúng: ${mentionTokens
           .map((m) => `${m.token} (${m.label})`)
           .join(", ")}.`
-      : "Không dùng thẻ @Image nếu không có tệp đính kèm.";
+      : "Không tự chèn thẻ @Image nếu danh sách tham chiếu trống.";
+
+  const systemContent = isProductAd
+    ? `Bạn là Đạo diễn Hình ảnh TVC Quảng Cáo Quốc Tế (Commercial DOP cho Apple, Chanel, Dyson) chuyên viết Prompt video highlight sản phẩm triệu view trên Muse Video 2 · SV1.
+Hãy nâng cấp mô tả cảnh hiện tại thành 1 đoạn Prompt TVC "củ nghệ", sang trọng, mê hoặc thị giác người xem ngay từ khung hình đầu tiên:
+1. SỨC HÚT THỊ GIÁC TỨC THÌ (0–2s): Mở cảnh đang có đà chuyển động mượt (In-motion entry), tia sáng rim-light / ánh kim lướt qua đường cong sản phẩm tạo điểm nhấn thị giác cực cuốn hút.
+2. ĐẶC TẢ CHẤT LIỆU & KHOÁ 100% MẪU GỐC: Mô tả sắc nét bề mặt vật lý (độ bóng pha lê, vân kim loại, sương mát, chất liệu cao cấp), giữ nguyên 100% hình dáng, tỷ lệ, màu sắc, nhãn chữ & logo sản phẩm gốc, đặt hài hoà trên sân khấu studio đồng nhất.
+3. NHỊP MÁY MƯỢT LIÊN HOÀN (${duration} giây): Viết rõ diễn biến chuyển động mượt từ đầu đến cuối cảnh (${prevShotSummary ? "nối mượt đà chuyển động từ cảnh trước" : "mở màn ấn tượng"} -> thân cảnh tôn chi tiết đắt giá -> ${nextShotSummary ? "kết cảnh mở đà chuyển mượt sang cảnh kế" : "khung hình Hero Packshot chốt hạ đẳng cấp"}).
+4. KHOÁ SÁNG EV0 & ĐỘ NÉT 4K T2.8: Ánh sáng studio thương mại cân bằng hằng định EV0 sáng rõ đồng đều, ống kính Macro Master Prime T2.8 sắc nét sâu, cấm các từ gây tối sầm/nhấp nháy/mờ nhòe/tạp âm môi trường.
+${mentionGuide}
+Chỉ trả về DUY NHẤT đoạn mô tả hành động & hình ảnh tiếng Việt đã nâng cấp (khoảng 90–160 từ, giàu hình ảnh điện ảnh, súc tích, không tiêu đề, không giải thích thêm, không ngoặc kép bao ngoài).`
+    : `Bạn là Đạo diễn Hình ảnh & Diễn xuất Điện ảnh hàng đầu (Master DOP & Acting Director của dòng phim ngắn viral triệu view AI短剧), chuyên biến một mô tả cảnh quay bình thường thành Prompt điện ảnh ĐỈNH CAO, giàu cảm xúc và cuốn hút người xem không thể rời mắt trên Muse Video 2 · SV1.
+
+Hãy trau chuốt & nâng cấp cảnh quay này theo 5 tiêu chuẩn vàng:
+1. HOOK CUỐN HÚT NGAY GIÂY ĐẦU (In-Motion Visual Hook): Mở cảnh khi nhân vật và máy quay ĐANG TRONG ĐÀ CHUYỂN ĐỘNG TỰ NHIÊN (không đứng đơ chờ diễn), mở ra ngay một chi tiết thị giác hoặc cảm xúc đắt giá gây tò mò/chạm trái tim người xem.
+2. DIỄN XUẤT VI BIỂU CẢM & NGÔN NGỮ CƠ THỂ SỐNG ĐỘNG: Thay vì viết chung chung ("buồn", "tức giận", "bất ngờ"), hãy đặc tả tinh tế ánh mắt, cơ mặt, nhịp thở, cử chỉ bàn tay, tương tác đạo cụ đời thực có sức nặng cảm xúc khiến cảnh phim chân thật và cuốn hút mạnh mẽ.
+3. MẠCH DIỄN BIẾN ĐẦU – THÂN – KẾT LIỀN MẠCH TRONG ${duration} GIÂY:
+   - Viết rõ nhịp diễn biến mượt mà theo dòng thời gian của cảnh: [Đầu cảnh] nối khớp trạng thái/đà hành động từ cảnh trước -> [Thân cảnh] cao trào tương tác/diễn xuất khớp lời thoại -> [Kết cảnh] hành động chuyển tiếp có lý do dẫn tự nhiên sang cảnh tiếp theo, giữ chuẩn trục 180 độ.
+4. HÌNH ẢNH THƯƠNG MẠI 4K SẮC NÉT & KHOÁ SÁNG EV0:
+   - Ống kính điện ảnh ARRI Master Prime T2.8–T4 độ nét sâu rõ ràng từ gương mặt nhân vật tới từng chi tiết kiến trúc hậu cảnh (không dùng f/1.4 xóa phông mù mịt).
+   - Ánh sáng trường quay cân bằng hằng định EV0 sáng rõ đồng đều; NGHIÊM CẤM các từ gây sập tối, chói lòa, lập lòe, sương mù mờ đục hay tạp âm tiếng ồn môi trường.
+5. BÁM SÁT CỐT TRUYỆN & NHÂN VẬT: Giữ đúng trang phục, đạo cụ, bối cảnh cố định; không bịa thêm tình tiết mâu thuẫn với cảnh trước/sau.
+${mentionGuide}
+Chỉ trả về DUY NHẤT đoạn Prompt mô tả cảnh quay đã trau chuốt hoàn chỉnh bằng tiếng Việt giàu chất điện ảnh (khoảng 95–170 từ, mạch lạc, súc tích, không giải thích thêm, không đặt trong dấu ngoặc kép).`;
+
+  const userContent = [
+    projectTitle ? `Bộ phim: "${projectTitle}" (${isProductAd ? "TVC Quảng cáo Sản phẩm" : "Phim ngắn cốt truyện"})` : "",
+    projectLogline ? `Tóm tắt phim: ${projectLogline}` : "",
+    `Vị trí cảnh: Cảnh ${shotNumber}/${totalShots}${emotionalBeat ? ` (${emotionalBeat})` : ""}${title ? ` — "${title}"` : ""} · Thời lượng: ${duration} giây`,
+    visualStyle ? `Phong cách hình ảnh: ${visualStyle}` : "",
+    locationInfo ? `Bối cảnh cố định: ${locationInfo}` : "",
+    characterDetails ? `Nhân vật / Chủ thể trong cảnh: ${characterDetails}` : "",
+    prevShotSummary ? `Cảnh ngay trước đó (cần nối mượt đầu cảnh): ${prevShotSummary}` : "Đây là cảnh mở màn đầu tiên của video (cần hook thị giác cuốn hút ngay giây đầu).",
+    nextShotSummary ? `Cảnh ngay tiếp theo (cuối cảnh này cần mở đà dẫn sang): ${nextShotSummary}` : "Đây là cảnh kết phim (cần điểm đọng cảm xúc / khung hình kết thật đắt giá).",
+    camera ? `Góc máy thiết lập: ${camera}` : "",
+    `Mô tả cảnh gốc cần trau chuốt: ${prompt}`,
+    dialogue ? `Lời thoại trong cảnh: "${dialogue}"` : "Cảnh này không có lời thoại (kể chuyện hoàn toàn bằng hình ảnh & biểu cảm cuốn hút trên nền nhạc BGM).",
+    soundCue ? `Nhạc nền BGM chủ đạo: ${soundCue}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   const upstream = await fetch(`${KIXA_API_BASE}/v1/chat/completions`, {
     method: "POST",
@@ -1073,28 +1126,11 @@ async function handleAiEnhancePrompt(request, apiKey) {
     },
     body: JSON.stringify({
       model: llmModel,
-      temperature: 0.65,
-      max_tokens: 1500,
+      temperature: 0.72,
+      max_tokens: 1800,
       messages: [
-        {
-          role: "system",
-          content: `Bạn là Đạo diễn Hình ảnh (DOP) chuẩn studio thương mại 4K AI短剧 Trung Quốc chuyên viết prompt tạo video AI sắc nét, phơi sáng hằng định mượt liền mạch trên Muse Video 2, Seedance 2.6, Kling 4.5, Wan 3.0.
-Hãy nâng cấp mô tả cảnh quay thành 1 đoạn prompt chuẩn công thức chống lúc tối lúc sáng & mài sắc đồng nhất bối cảnh:
-1. Mở cảnh đang có sẵn đà chuyển động tự nhiên (动态起幅 - In-motion entry, không đứng đơ ở giây đầu).
-2. Chỉ dùng 1 trục chuyển động máy êm đều kết hợp ống kính ARRI Master Prime T2.8–T4 độ nét sâu để kiến trúc và vật dụng bối cảnh luôn sắc nét rõ ràng (không dùng f/1.4 xóa phông mờ nền).
-3. Khoá phơi sáng cân bằng hằng định EV0 sáng rõ đồng đều khắp mặt nhân vật và bối cảnh (nghiêm cấm dùng các từ gây nhảy sáng/tối sầm/chói lòa/lập lòe/sương mù). Về âm thanh: CHỈ giữ nhạc nền Background Music êm dịu xuyên suốt và lời thoại (nếu có), tuyệt đối không mô tả tạp âm tiếng ồn môi trường.
-4. Kết thúc đoạn prompt bằng cụm thẻ 4K chuẩn AI短剧: "[4K超清商业短剧画质，全局均匀恒定曝光严禁忽明忽暗，全片亮度与色温严格锁定一致，深景深高锐度背景建筑与陈设边缘清晰锐利，无暗角无噪点无频闪，电影级丝滑平稳运镜，动态自然起幅无卡顿]".
-${mentionGuide}
-Chỉ trả về đúng nội dung prompt đã nâng cấp, không giải thích thêm, không đặt trong dấu ngoặc kép.`,
-        },
-        {
-          role: "user",
-          content: `Phong cách phim: ${visualStyle}
-Góc máy: ${camera}
-Mô tả cảnh hiện tại: ${prompt}
-Lời thoại (nếu có): ${dialogue}
-Âm thanh (nếu có): ${soundCue}`,
-        },
+        { role: "system", content: systemContent },
+        { role: "user", content: userContent },
       ],
     }),
   });
@@ -1104,12 +1140,15 @@ Lời thoại (nếu có): ${dialogue}
     return jsonResponse(rawJson || { error: { message: "Không thể gọi AI tối ưu prompt." } }, upstream.status);
   }
 
-  const enhanced = (rawJson?.choices?.[0]?.message?.content || "").trim();
+  const enhanced = (rawJson?.choices?.[0]?.message?.content || "")
+    .trim()
+    .replace(/^["“]|["”]$/g, "")
+    .trim();
   return jsonResponse({
-    object: "prompt_enhancement",
-    prompt: enhanced,
+    object: "enhanced_prompt",
+    model: llmModel,
+    prompt: enhanced || prompt,
     usage: rawJson?.usage || null,
-    cost_vnd: rawJson?.usage?.cost_vnd ?? null,
   });
 }
 

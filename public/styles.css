@@ -1515,3 +1515,85 @@ a:hover {
   gap: 8px;
   margin-top: 4px;
 }
+
+/* v14: Storyboard Auto AI Prompt Enhancer Bar & Status Badges */
+.auto-enhance-bar {
+  justify-content: space-between;
+  border-color: rgba(243, 201, 105, 0.35);
+  background: linear-gradient(90deg, rgba(243, 201, 105, 0.08), rgba(255, 255, 255, 0.02));
+  margin-top: -6px;
+}
+.prompt-polish-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.04);
+}
+.prompt-polish-badge.polishing {
+  color: #f3c969;
+  border-color: rgba(243, 201, 105, 0.5);
+  background: rgba(243, 201, 105, 0.14);
+}
+.prompt-polish-badge.polished {
+  color: #7ddc9a;
+  border-color: rgba(125, 220, 154, 0.42);
+  background: rgba(125, 220, 154, 0.11);
+}
+
+/* v14: Khóa cố định giao diện điện thoại (Chống iOS Safari tự zoom khi bấm vào ô nhập & chống trượt ngang) */
+html,
+body {
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: hidden;
+  overscroll-behavior-x: none;
+  -webkit-text-size-adjust: 100%;
+  touch-action: manipulation;
+}
+
+.app-shell,
+.studio-header,
+.studio-main,
+.panel,
+.shot-card,
+.bible-card,
+.field-group,
+.shot-controls-grid > *,
+.form-grid > *,
+.auto-composer-grid > * {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.input-text,
+.input-select,
+.input-textarea {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+@media (max-width: 920px), (hover: none) and (pointer: coarse) {
+  /* iOS Safari bắt buộc font-size >= 16px mới KHÔNG tự phóng to màn hình khi chạm vào ô nhập/chọn */
+  input,
+  select,
+  textarea,
+  .input-text,
+  .input-select,
+  .input-textarea,
+  .input-sm {
+    font-size: 16px !important;
+  }
+
+  .shot-title-cluster {
+    min-width: 0;
+    width: 100%;
+    flex-wrap: wrap;
+  }
+}
