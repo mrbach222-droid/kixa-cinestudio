@@ -18,7 +18,7 @@ import {
   mergeFilmInBrowser,
   captureVideoLastFrameBlob,
   VoiceRecorderController,
-} from "./film-exporter.js?v=16";
+} from "./film-exporter.js?v=17";
 
 /* ======================== IndexedDB Storage ======================== */
 const DB_NAME = "KixaCineStudioDB";
@@ -3209,7 +3209,11 @@ function bindEvents() {
     btn.disabled = true;
     wrap.classList.remove("hidden");
     try {
-      const subMode = document.getElementById("export-subtitle-mode")?.value || "bilingual";
+      // The cinema-player checkbox is the single source of truth for subtitle visibility.
+      // Keep the language selector for choosing the language only when subtitles are enabled.
+      const previewSubtitlesEnabled = document.getElementById("chk-show-subtitles")?.checked !== false;
+      const selectedSubMode = document.getElementById("export-subtitle-mode")?.value || "bilingual";
+      const subMode = previewSubtitlesEnabled ? selectedSubMode : "none";
       if ((subMode === "bilingual" || subMode === "en_only") && hasEffectiveApiKey()) {
         bar.style.width = "4%";
         txt.textContent = "Đang chuẩn bị & đồng bộ phụ đề Song ngữ Việt – Anh...";
