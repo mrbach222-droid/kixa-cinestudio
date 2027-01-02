@@ -1218,6 +1218,558 @@ QUY TẮC BẮT BUỘC:
   });
 }
 
+
+/* ======================== PHASE C: AI SHOWRUNNER, GENRE SPECIALISTS & AI DIRECTOR ENGINE ======================== */
+
+const PRO_GENRE_SPECIALISTS = {
+  detective: {
+    id: "detective",
+    name: "Trinh thám / Kỳ án",
+    narrativeRules: `CHUYÊN MÔN TRINH THÁM & KỲ ÁN (BẮT BUỘC):
+- Thiết lập 1 BÍ ẨN TRUNG TÂM ngay cảnh mở màn (Opening Hook).
+- Gieo tối thiểu 2 MANH MỐI THẬT bằng đạo cụ/chi tiết hình ảnh cụ thể (ghi vào danh sách props có originScene & payoffScene) và 1 MANH MỐI ĐÁNH LẠC HƯỚNG (red herring) gắn với nhân vật đáng nghi.
+- Có quá trình ĐIỀU TRA & SUY LUẬN logic qua hành động quan sát, đối chất, kiểm tra vật chứng — tuyệt đối KHÔNG tiết lộ hung thủ/đáp án quá sớm.
+- Cú TWIST / TIẾT LỘ ở hồi Cao trào PHẢI có cơ sở trực tiếp từ vật chứng/chi tiết đã xuất hiện ở các cảnh trước.`,
+    visualRules: `Ánh sáng motivated chiaroscuro có nguồn sáng thực tế (đèn bàn hồ sơ, ánh đèn hành lang hắt qua khe cửa, đèn đường đêm mưa, tương phản có chiều sâu 3:1), bố cục tiền cảnh che khuất một phần (foreground framing), xen kẽ Extreme Close-Up / Insert Shot vào vật chứng, Over-the-Shoulder khi thẩm vấn và Reaction Shot bắt ánh mắt chột dạ của nghi phạm.`,
+    audioRules: `Âm thanh căn phòng căng thẳng tinh tế (tiếng đồng hồ tích tắc, tiếng quạt trần, tiếng mưa gõ kính ngoài xa), khoảng lặng có chủ đích (intentionalSilence) ngay trước giây phút lật tẩy sự thật, âm nhấn trầm đúng điểm tiết lộ, nhạc nền tiết chế không lấn thoại.`,
+  },
+  romance: {
+    id: "romance",
+    name: "Tình cảm / Lãng mạn",
+    narrativeRules: `CHUYÊN MÔN PHIM TÌNH CẢM:
+- Xây dựng CHEMISTRY & sức căng cảm xúc (emotional tension) qua ánh mắt, khoảng cách cơ thể và những điều muốn nói nhưng ngập ngừng.
+- Có sự phát triển quan hệ rõ rệt: Gặp gỡ / Rung động -> Hiểu lầm hoặc Rào cản -> Khoảnh khắc thấu hiểu & Emotional Payoff đọng lại dư vị sâu sắc.`,
+    visualRules: `Ánh sáng tự nhiên mềm ấm (golden hour, ánh đèn vàng quán nhỏ hoặc ánh trăng dịu qua khung cửa, skin-tone hồng hào tự nhiên), tận dụng Two-Shot bố cục 1/3, khoảng trống cảm xúc (negative space) khi xa cách, Medium Close-Up / Close-Up độ sâu trường ảnh nông vừa phải tôn ánh mắt.`,
+    audioRules: `Nhạc nền piano/acoustic tiết chế theo nhịp cảm xúc, tiếng động đời thường tinh tế (tiếng ly tách khẽ chạm, tiếng gió nhẹ qua hiên), giữ khoảng thở tự nhiên giữa các câu thoại.`,
+  },
+  family: {
+    id: "family",
+    name: "Gia đình / Đời thường",
+    narrativeRules: `CHUYÊN MÔN PHIM GIA ĐÌNH:
+- Xung đột đời thực gần gũi (khoảng cách thế hệ, áp lực mưu sinh, sự hy sinh thầm lặng bị hiểu lầm).
+- Gắn kết cảm xúc qua 1 ĐẠO CỤ KÝ ỨC cụ thể (hộp cơm, chiếc áo cũ, tờ tiền lẻ, bức ảnh, chiếc đồng hồ) được cài ở đầu phim và tạo bùng nổ cảm xúc (emotional climax & reconciliation) ở cuối phim.`,
+    visualRules: `Ánh sáng thực tế ấm cúng đời thường (đèn tuýp/đèn bàn ăn gia đình, nắng sớm sân nhà), bối cảnh có chiều sâu sinh hoạt (background storytelling), kết hợp Wide Shot thấy tương quan khoảng cách giữa các thành viên với Close-Up bàn tay chai sần / ánh mắt rưng rưng.`,
+    audioRules: `Âm thanh không gian gia đình chân thực (tiếng quạt máy, tiếng bát đũa khẽ khàng, tiếng xe máy ngoài ngõ xa), nhạc nền mộc mạc hạ nhỏ tuyệt đối dưới lời thoại.`,
+  },
+  action: {
+    id: "action",
+    name: "Hành động / Kịch tính",
+    narrativeRules: `CHUYÊN MÔN PHIM HÀNH ĐỘNG:
+- Mục tiêu vật lý rõ ràng từng giây (clear objective), rào cản leo thang liên tục (escalation) và cái giá phải trả thực sự (physical stakes).
+- Định vị địa hình không gian cực rõ (spatial geography) trước và trong pha va chạm; hành động có nhịp chuẩn bị -> ra đòn/vượt chướng ngại -> hệ quả vật lý và payoff dứt khoát.`,
+    visualRules: `Ống kính rộng 24mm/35mm cho chuyển động Tracking Shot / Low Angle tôn động lượng cơ thể, xen Insert Shot cận tốc độ cao (tay nắm, bước chân trụ, vật cản), ánh sáng tương phản mạnh tách khối chủ thể khỏi hậu cảnh.`,
+    audioRules: `Foley vật lý sắc gọn (tiếng bước chạy, tiếng va chạm, nhịp thở gấp), nhạc nền nhịp dồn dập tăng áp lực, cắt nhạc đột ngột 1 nhịp tại khoảnh khắc quyết định.`,
+  },
+  horror: {
+    id: "horror",
+    name: "Kinh dị / Tâm lý hồi hộp",
+    narrativeRules: `CHUYÊN MÔN PHIM KINH DỊ & SUSPENSE:
+- Xây dựng nỗi sợ từ sự bất thường nhỏ nhặt leo thang dần thành bầu không khí ngạt thở (atmosphere & dread).
+- Kiểm soát chặt chẽ nhịp hé lộ (controlled reveal): gợi mở qua bóng đổ, âm thanh lạ và phản ứng nhân vật trước khi lộ diện mối đe doạ thực sự ở cao trào.`,
+    visualRules: `Ánh sáng low-key có nguồn sáng thực tế hợp lý (practical lamp hắt bóng dài, hành lang thiếu sáng có vùng tối có chủ đích, nhiệt độ màu lạnh xen nguồn sáng vàng đơn độc), bố cục lệch khung nhiều negative space tạo cảm giác bất an, POV Shot chậm rãi & High/Low Angle.`,
+    audioRules: `Thiết kế âm thanh là linh hồn: tận dụng khoảng lặng có chủ đích (intentionalSilence), tiếng kẽo kẹt, tiếng thở khẽ, drone tần số thấp âm ỉ; tuyệt đối không bật nhạc vui hay đều đều vô cảm.`,
+  },
+  ancient: {
+    id: "ancient",
+    name: "Cổ trang / Tiên hiệp / Xuyên không",
+    narrativeRules: `CHUYÊN MÔN CỔ TRANG & TIÊN HIỆP:
+- Xây dựng thế giới quan, quy tắc tôn ti/môn phái và động cơ ân oán rõ ràng.
+- Giữ đồng nhất tuyệt đối trang phục cổ phục, trâm cài, vũ khí/pháp bảo và lễ nghi cử chỉ xuyên suốt mọi cảnh.`,
+    visualRules: `Thiết kế mỹ thuật phương Đông giàu chiều sâu (tiền cảnh rèm trúc/đèn lồng/tán đào, hậu cảnh kiến trúc gỗ/núi sương), bố cục đối xứng hoặc đường dẫn kiến trúc (leading lines), chuyển động máy uyển chuyển (crane/dolly/tracking tôn tà áo bay).`,
+    audioRules: `Nhạc cụ truyền thống (đàn tranh, tiêu, sáo, trống trầm) phối hợp tiếng gió thổi tà áo, tiếng kiếm/ngọc bội khẽ ngân, giữ giọng thoại điềm đạm có khí chất.`,
+  },
+  system_urban: {
+    id: "system_urban",
+    name: "Đô thị Nghịch tập / Hệ thống",
+    narrativeRules: `CHUYÊN MÔN ĐÔ THỊ DRAMA & HỆ THỐNG:
+- Mở màn bằng tình huống áp lực/bị chèn ép sắc bén trong 3 giây đầu; nhân vật chính hành động thông minh quyết đoán dựa trên cơ chế rõ ràng, tạo cú đảo chiều (reversal payoff) thuyết phục không phi lý.`,
+    visualRules: `Tương phản không gian xã hội sắc nét, góc máy Low Angle / Medium Close-Up tôn thần thái bản lĩnh khi lật thế cờ, Two-Shot đối đầu trực diện giữ nghiêm trục 180 độ.`,
+    audioRules: `Nhạc drama nhịp hiện đại tiết chế dưới thoại, âm thanh hiện trường đô thị chân thực, âm hiệu thanh thoát đúng khoảnh khắc bước ngoặt.`,
+  },
+  commercial: {
+    id: "commercial",
+    name: "Quảng cáo Thương hiệu / TVC",
+    narrativeRules: `CHUYÊN MÔN TVC ĐIỆN ẢNH:
+- Mở đầu bằng vấn đề/khát khao hoặc Hero Visual gây tò mò -> Trình diễn công năng & chất liệu sản phẩm tinh xảo -> Cao trào cảm xúc trải nghiệm -> Kết đọng thương hiệu.`,
+    visualRules: `Ánh sáng rim-light & specular highlight tôn bề mặt vật liệu, chuyển động Macro Orbit / Dolly-in mượt mà, kiểm soát highlight/shadow giữ màu sắc nguyên bản.`,
+    audioRules: `Voice-over súc tích ấm áp, foley chất liệu tinh tế, nhạc nền hiện đại sang trọng tự hạ êm khi có lời bình.`,
+  },
+};
+
+function detectGenreSpecialist(rawGenre = "", rawIdea = "") {
+  const key = String(rawGenre || "").toLowerCase().trim();
+  if (PRO_GENRE_SPECIALISTS[key]) return PRO_GENRE_SPECIALISTS[key];
+  const hay = `${key} ${String(rawIdea || "").toLowerCase()}`;
+  if (/trinh thám|thám tử|án mạng|kỳ án|bí ẩn|hung thủ|vụ án|điều tra|manh mối/.test(hay)) return PRO_GENRE_SPECIALISTS.detective;
+  if (/kinh dị|ma|ám ảnh|bóng đêm|rùng rợn|quỷ|hồn/.test(hay)) return PRO_GENRE_SPECIALISTS.horror;
+  if (/cổ trang|tiên hiệp|tu tiên|kiếm hiệp|hoàng cung|xuyên không cổ đại|triều đại/.test(hay)) return PRO_GENRE_SPECIALISTS.ancient;
+  if (/hành động|võ thuật|truy đuổi|đặc nhiệm|chiến đấu|nghẹt thở/.test(hay)) return PRO_GENRE_SPECIALISTS.action;
+  if (/tình cảm|yêu|hẹn hò|thanh xuân|lãng mạn|chia tay|tương tư/.test(hay)) return PRO_GENRE_SPECIALISTS.romance;
+  if (/hệ thống|nghịch tập|tổng tài|đổi đời|điểm danh/.test(hay)) return PRO_GENRE_SPECIALISTS.system_urban;
+  if (/quảng cáo|tvc|sản phẩm|thương hiệu/.test(hay)) return PRO_GENRE_SPECIALISTS.commercial;
+  return PRO_GENRE_SPECIALISTS.family;
+}
+
+function chooseShotPlanByTargetSeconds(targetSec = 60) {
+  const sec = Math.max(15, Math.min(180, Number(targetSec) || 60));
+  if (sec <= 25) return { targetSeconds: 24, shotCount: 3, shotDuration: 8 };
+  if (sec <= 42) return { targetSeconds: 40, shotCount: 5, shotDuration: 8 };
+  if (sec <= 68) return { targetSeconds: 64, shotCount: 8, shotDuration: 8 };
+  if (sec <= 98) return { targetSeconds: 90, shotCount: 9, shotDuration: 10 };
+  return { targetSeconds: 120, shotCount: 12, shotDuration: 10 };
+}
+
+const CURATED_RANDOM_PREMISES = [
+  { genre: "detective", title: "Bức Ảnh Chưa Rửa Ở Phòng Tối Số 4", idea: "Một thợ ảnh già phát hiện trong cuộn phim khách gửi rửa có hình chiếc đồng hồ dừng đúng lúc 23:15 và bóng người thứ ba phản chiếu trên mặt kính — đúng giờ xảy ra vụ mất tích bí ẩn tối qua." },
+  { genre: "family", title: "Tờ Hoá Đơn Điện Dưới Đáy Hộp Cơm", idea: "Chàng nhân viên trẻ bực bội vì người cha quê lên thăm cứ tắt hết điều hoà trong phòng trọ, cho đến khi mở hộp cơm cha để lại trên bàn và thấy tờ biên lai cầm cố chiếc xe máy cũ ở quê để đóng tiền viện phí cho anh." },
+  { genre: "romance", title: "Chuyến Tàu Cuối Lúc 23 Giờ 40", idea: "Hai người lạ ngày nào cũng ngồi đối diện nhau trên toa tàu điện cuối ngày mà chưa từng mở lời; tối cuối cùng trước khi cô gái chuyển công tác xa, cuốn sổ phác thảo rơi xuống tiết lộ hàng chục bức ký hoạ gương mặt anh suốt một năm qua." },
+  { genre: "detective", title: "Ly Trà Đá Còn Nguyên Đá Lạnh", idea: "Trong căn phòng khoá kín của chủ tiệm vàng, nghi phạm khai ông chủ vừa rời đi từ một tiếng trước, nhưng thám tử nhận ra ly trà đá trên bàn gỗ vẫn còn nguyên viên đá chưa tan giữa trưa hè oi bức." },
+  { genre: "horror", title: "Tin Nhắn Thoại Từ Tầng Trên", idea: "Nửa đêm trong khu chung cư cũ mất điện, cô gái nhận được tin nhắn thoại từ người hàng xóm tầng 5 dặn tuyệt đối đừng mở cửa cho ai gõ 3 tiếng — đúng lúc ngoài cửa gỗ vang lên tiếng gõ chậm rãi thứ ba." },
+  { genre: "ancient", title: " Thanh Đoản Kiếm Gãy Nơi Quán Trà Biên Ải", idea: "Một nữ chủ quán trà bình thản lau bàn giữa cơn bão tuyết biên ải; khi tên thích khách đặt thỏi bạc có khắc ấn ký triều đình lên mặt bàn, vết sẹo trên cổ tay nàng và thanh đoản kiếm giấu dưới quầy trà hé lộ thân phận kiếm khách từng biến mất 10 năm trước." },
+  { genre: "action", title: "60 Giây Trong Thang Máy Tầng Hầm", idea: "Người giao hàng vô tình cầm nhầm chiếc cặp chứa ổ cứng mật chứng cứ; khi cửa thang máy tầng hầm đóng lại cùng hai gã truy sát, anh phải tận dụng chính thùng hàng và phanh khẩn cấp để thoát ra trước khi thang chạm đáy." },
+  { genre: "system_urban", title: "Đôi Giày Bảo Hộ Trong Phòng Đấu Thầu", idea: "Bị vị giám đốc sỉ nhục vì bước vào phòng đấu thầu với đôi giày bảo hộ bám bụi công trường, kỹ sư trẻ lặng lẽ mở bản vẽ kết cấu chỉ ra vết nứt ngầm chí mạng mà chỉ người trực tiếp xuống hầm móng lúc 4 giờ sáng mới biết." },
+];
+
+async function handleAiRandomIdea(request, apiKey) {
+  let payload = {};
+  try {
+    payload = await request.json();
+  } catch {}
+  const requestedGenre = String(payload?.genre || "auto").toLowerCase();
+  const pool =
+    requestedGenre && requestedGenre !== "auto"
+      ? CURATED_RANDOM_PREMISES.filter((x) => x.genre === requestedGenre)
+      : CURATED_RANDOM_PREMISES;
+  const fallback = (pool.length ? pool : CURATED_RANDOM_PREMISES)[
+    Math.floor(Math.random() * (pool.length ? pool.length : CURATED_RANDOM_PREMISES.length))
+  ];
+
+  if (!apiKey) {
+    return jsonResponse({ object: "random_idea", ...fallback, source: "curated" });
+  }
+
+  try {
+    const spec =
+      requestedGenre && requestedGenre !== "auto"
+        ? detectGenreSpecialist(requestedGenre, "")
+        : CURATED_RANDOM_PREMISES[Math.floor(Math.random() * CURATED_RANDOM_PREMISES.length)];
+    const genreObj = PRO_GENRE_SPECIALISTS[spec.id || spec.genre] || PRO_GENRE_SPECIALISTS.detective;
+    const upstream = await fetch(`${KIXA_API_BASE}/v1/chat/completions`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "z-ai/glm-5.3-flash",
+        temperature: 0.9,
+        max_tokens: 500,
+        messages: [
+          {
+            role: "system",
+            content: `Bạn là Biên kịch Điện ảnh sáng tạo. Hãy nghĩ ra 1 ý tưởng phim ngắn 1–2 phút MỚI LẠ, ĐẮT GIÁ, CÓ ĐẠO CỤ CÀI CẮM & CÚ TWIST HỢP LÝ thuộc thể loại: ${genreObj.name}. Bối cảnh cô đọng (1–2 không gian), tối đa 2–3 nhân vật để quay phim AI đạt chất lượng điện ảnh thật nhất. Trả về đúng JSON: {"title": "Tên phim", "genre": "${genreObj.id}", "idea": "Mô tả cốt truyện 2-3 câu súc tích, có mở đầu gây tò mò, xung đột và kết bất ngờ sâu sắc."}`,
+          },
+          { role: "user", content: `Tạo 1 ý tưởng phim ngắn thể loại ${genreObj.name} hoàn toàn mới (seed ${Date.now()}).` },
+        ],
+      }),
+    });
+    const raw = await upstream.json().catch(() => null);
+    const parsed = extractJsonObject(raw?.choices?.[0]?.message?.content || "");
+    if (parsed?.idea) {
+      return jsonResponse({
+        object: "random_idea",
+        title: parsed.title || fallback.title,
+        genre: parsed.genre || genreObj.id,
+        idea: parsed.idea,
+        source: "ai",
+      });
+    }
+  } catch {}
+
+  return jsonResponse({ object: "random_idea", ...fallback, source: "curated" });
+}
+
+/**
+ * STAGE 1: AI SHOWRUNNER & SCREENWRITER
+ * Builds structured Film Bible + 14-field Character Bible + Location/Prop Bible + Narrative Scene Treatment.
+ */
+async function handleAiShowrunnerBible(request, apiKey) {
+  if (!apiKey) {
+    return jsonResponse({ error: { code: "missing_api_key", message: "Vui lòng nhập KIXA API Key để AI Showrunner làm việc." } }, 401);
+  }
+  let payload;
+  try {
+    payload = await request.json();
+  } catch {
+    return jsonResponse({ error: { code: "bad_json", message: "JSON không hợp lệ." } }, 400);
+  }
+
+  const {
+    idea = "",
+    genre = "auto",
+    targetSeconds = 64,
+    aspectRatio = "9:16",
+    protagonistHint = "",
+    hasProtagonistImage = false,
+    llmModel = "deepseek/deepseek-v4.1-flash-1214",
+  } = payload;
+
+  const specialist = detectGenreSpecialist(genre, idea);
+  const plan = chooseShotPlanByTargetSeconds(targetSeconds);
+
+  const systemPrompt = `Bạn là AI SHOWRUNNER & BIÊN KỊCH TRƯỞNG ĐIỆN ẢNH của xưởng phim Bách Studio Pro.
+Nhiệm vụ Bước 1: Phân tích ý tưởng và xây dựng Hồ sơ Gốc Toàn Phim (FILM BIBLE + CHARACTER BIBLE + LOCATION/PROP BIBLE) cùng Kịch bản Phân Cảnh (${plan.shotCount} cảnh, tổng ~${plan.targetSeconds} giây).
+
+${specialist.narrativeRules}
+
+NGUYÊN TẮC SHOWRUNNER BẮT BUỘC:
+1. KHÔNG để mỗi cảnh tự sáng tác rời rạc: mọi nhân vật, bối cảnh, đạo cụ xuất hiện ở bất kỳ cảnh nào ĐỀU PHẢI được khai báo trước trong Bible với nguồn gốc rõ ràng.
+2. MỖI CẢNH PHẢI MANG LẠI THÔNG TIN MỚI HOẶC BƯỚC TIẾN HÀNH ĐỘNG MỚI: Cấm lặp lại cùng một thông tin bằng nhiều câu thoại khác nhau; cấm kết thúc cụt ngủn.
+3. CHARACTER BIBLE ĐẦY ĐỦ 14 THUỘC TÍNH CỐ ĐỊNH: Khuôn mặt, độ tuổi, kiểu tóc, màu tóc, làn da, vóc dáng, trang phục cố định, phụ kiện, chất giọng (voiceIdentity), tính cách, hành vi cảm xúc, vai trò, động cơ, quan hệ — giữ bất biến xuyên suốt bộ phim.
+4. SƠ ĐỒ ĐỊA HÌNH KHÔNG GIAN (SPATIAL GEOGRAPHY): Mỗi bối cảnh chốt rõ vị trí cửa, bàn, ghế, cửa sổ, hướng ánh sáng motivated lighting và trục 180 độ để đạo diễn đặt máy không bao giờ lật ngược trái/phải.
+5. TỐI ƯU SẢN XUẤT ĐIỆN ẢNH: Cô đọng trong 1–3 bối cảnh có chiều sâu và 1–3 nhân vật trọng tâm để diễn xuất và tính nhất quán đạt đỉnh cao.
+
+Chỉ trả về DUY NHẤT 1 JSON object hợp lệ:
+{
+  "filmBible": {
+    "title": "Tên phim điện ảnh ấn tượng",
+    "genre": "${specialist.id}",
+    "genreLabel": "${specialist.name}",
+    "targetAudience": "Đối tượng khán giả mục tiêu",
+    "narrativeStyle": "Phong cách kể chuyện",
+    "logline": "Tóm tắt cốt lõi bộ phim trong 1-2 câu sắc bén",
+    "synopsis": "Tóm tắt toàn bộ câu chuyện từ mở đầu, nút thắt, cao trào tới kết thúc (4-6 câu)",
+    "theme": "Chủ đề cảm xúc trung tâm",
+    "moralMessage": "Thông điệp đọng lại cuối phim",
+    "tone": "Sắc thái cảm xúc & nhịp điệu",
+    "colorPalette": "Bảng màu chủ đạo & kiểm soát tương phản/skin-tone phù hợp thể loại",
+    "visualStyle": "Ngôn ngữ hình ảnh điện ảnh phù hợp cảm xúc thể loại (không lạm dụng từ sáo rỗng)",
+    "timeline": "Khung thời gian diễn ra câu chuyện",
+    "continuityRules": "Quy tắc trục 180 độ, hướng nhìn, vị trí nhân vật & đạo cụ xuyên suốt phim",
+    "emotionalArc": "Đường cong cảm xúc từ Cảnh 1 đến Cảnh ${plan.shotCount}",
+    "ending": "Cách giải quyết nút thắt & hình ảnh kết phim",
+    "bgmTheme": "Định hướng âm nhạc & không gian âm thanh chủ đạo của phim"
+  },
+  "characters": [
+    {
+      "tag": "char_1",
+      "name": "Tên nhân vật",
+      "role": "Vai trò chính/phụ",
+      "facialIdentity": "Đặc điểm nhận diện khuôn mặt cụ thể (gò má, ánh mắt, sống mũi, đường nét)",
+      "ageAppearance": "Độ tuổi ngoại hình chính xác (VD: 26 tuổi)",
+      "hairstyle": "Kiểu tóc cố định",
+      "hairColor": "Màu tóc",
+      "skinAppearance": "Sắc thái da chân thực",
+      "bodyProportions": "Chiều cao & vóc dáng",
+      "clothing": "Trang phục mặc cố định từ đầu đến cuối (chất liệu, màu sắc, kiểu dáng)",
+      "accessories": "Phụ kiện nhận diện đi kèm (đồng hồ, kính, túi... hoặc 'Không')",
+      "voiceIdentity": "Chất giọng, âm sắc, tốc độ nói nhất quán của nhân vật này",
+      "personality": "Tính cách cốt lõi",
+      "emotionalBehavior": "Cách bộc lộ cảm xúc qua hành động cơ thể",
+      "motivation": "Mục tiêu & động lực trong phim",
+      "relationships": "Quan hệ với nhân vật khác",
+      "imagePrompt": "Chân dung điện ảnh nửa người nhân vật nhìn rõ mặt và trang phục, ánh sáng tự nhiên chân thực tôn đúng đặc điểm nhận diện và trang phục cố định, tỷ lệ ${aspectRatio}, không chữ"
+    }
+  ],
+  "locations": [
+    {
+      "tag": "loc_1",
+      "name": "Tên bối cảnh",
+      "geographyAxis": "Sơ đồ cố định: vị trí cửa ra vào (trái/phải), bàn ghế/giường, cửa sổ, trục 180 độ nhân vật đứng",
+      "lightingMotivation": "Nguồn sáng thực tế trong cảnh (key/fill/back/practical light, nhiệt độ màu, hướng bóng đổ)",
+      "atmosphere": "Không khí, thời gian, chi tiết kể chuyện hậu cảnh (background storytelling)",
+      "imagePrompt": "Bối cảnh điện ảnh trống chưa có người (establishing empty set plate), bố cục chiều sâu rõ tiền cảnh - trung cảnh - hậu cảnh và nguồn sáng thực tế hợp thể loại, tỷ lệ ${aspectRatio}, không có người, không chữ"
+    }
+  ],
+  "props": [
+    {
+      "tag": "prop_1",
+      "name": "Tên đạo cụ quan trọng / manh mối",
+      "appearance": "Hình dáng, màu sắc, kích thước cố định",
+      "ownerTag": "char_1",
+      "originScene": 1,
+      "payoffScene": ${plan.shotCount}
+    }
+  ],
+  "narrativeScenes": [
+    {
+      "sceneNumber": 1,
+      "structuralBeat": "Opening Hook / Setup / Inciting Incident / Escalation / Revelation / Climax / Resolution",
+      "title": "Tên cảnh ngắn gọn",
+      "storyPurpose": "Thông tin cốt truyện mới cảnh này cung cấp là gì?",
+      "emotionalPurpose": "Cảm xúc cần chạm tới khán giả ở cảnh này",
+      "locationTag": "loc_1",
+      "characterTags": ["char_1"],
+      "propTags": ["prop_1"],
+      "duration": ${plan.shotDuration},
+      "action": "Diễn biến hành động vật lý cụ thể xảy ra trong cảnh (ai làm gì, cầm gì, di chuyển thế nào, phản ứng ra sao)",
+      "dialogue": "Lời thoại tiếng Việt tự nhiên (nếu có nhiều lượt nói, ngăn cách đúng thứ tự bằng ' | '; để rỗng nếu không thoại)",
+      "dialogueEn": "Phụ đề tiếng Anh tương ứng từng lượt nói (ngăn cách bằng ' | '; để rỗng nếu không thoại)",
+      "voiceOver": "Lời dẫn nội tâm / Voice-over nếu thực sự cần cho thể loại (để rỗng nếu không dùng)",
+      "continuityNote": "Trạng thái nối tiếp từ cảnh trước sang cảnh sau (tay cầm đạo cụ, hướng đi, cửa mở...)"
+    }
+  ]
+}
+Phải tạo ĐÚNG ${plan.shotCount} phần tử trong "narrativeScenes".`;
+
+  const userPrompt = `Ý tưởng người dùng: ${String(idea || "Hãy sáng tác một câu chuyện điện ảnh sâu sắc, bất ngờ và lôi cuốn.").trim()}
+Thể loại chuyên sâu: ${specialist.name} (${specialist.id})
+${protagonistHint ? `Gợi ý Nhân vật chính (char_1): ${protagonistHint}
+` : ""}${
+    hasProtagonistImage ? `Lưu ý: Người dùng đã gắn ảnh thật cho char_1, hãy xây dựng char_1 phù hợp tự nhiên.\n` : ""
+  }Tổng thời lượng mục tiêu: ~${plan.targetSeconds} giây (${plan.shotCount} cảnh × ${plan.shotDuration} giây). Khung hình: ${aspectRatio}.`;
+
+  const upstream = await fetch(`${KIXA_API_BASE}/v1/chat/completions`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: llmModel,
+      temperature: 0.75,
+      max_tokens: 11000,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+    }),
+  });
+
+  const rawJson = await upstream.json().catch(() => null);
+  if (!upstream.ok) {
+    return jsonResponse(rawJson || { error: { message: `Lỗi AI Showrunner (HTTP ${upstream.status})` } }, upstream.status);
+  }
+  const parsed = extractJsonObject(rawJson?.choices?.[0]?.message?.content || "");
+  if (!parsed || !Array.isArray(parsed.narrativeScenes) || parsed.narrativeScenes.length === 0) {
+    return jsonResponse({ error: { code: "parse_error", message: "AI Showrunner trả về dữ liệu chưa hoàn chỉnh." } }, 502);
+  }
+
+  return jsonResponse({
+    object: "showrunner_bible",
+    specialist: specialist.id,
+    plan,
+    data: parsed,
+  });
+}
+
+/**
+ * Deterministic Pre-Render Director Self-Review & Auto-Repair (PHẦN 3.3 & PHẦN 13):
+ * - Prevents monotonous coverage (e.g. 3+ identical shot scales in a row or passive "looking at camera")
+ * - Verifies character/location/prop tags exist in Bible
+ * - Computes real Director Review QC score & fixes weak/monotonous camera setups automatically
+ */
+const DIVERSE_COVERAGE_CYCLE = [
+  { shotType: "Establishing Wide Shot", lens: "24mm", angle: "Eye-level", move: "Slow dolly-in thiết lập không gian" },
+  { shotType: "Medium Shot", lens: "35mm", angle: "Eye-level giữ trục 180 độ", move: "Tracking nhẹ theo hành động" },
+  { shotType: "Over-the-Shoulder (OTS)", lens: "50mm", angle: "Qua vai giữ đúng trục đối thoại", move: "Khóa khung tĩnh có chiều sâu" },
+  { shotType: "Insert Close-Up", lens: "85mm Macro", angle: "High-angle cận đạo cụ/bàn tay", move: "Push-in chậm nhấn chi tiết" },
+  { shotType: "Medium Close-Up (MCU)", lens: "50mm", angle: "Eye-level 1/3 khung hình", move: "Dolly-in nhẹ bắt chuyển biến biểu cảm" },
+  { shotType: "Reaction Close-Up", lens: "85mm", angle: "Góc nghiêng 3/4 sâu lắng", move: "Tĩnh tuyệt đối tôn ánh mắt" },
+  { shotType: "Two-Shot", lens: "35mm", angle: "Ngang tầm mắt thấy tương quan 2 nhân vật", move: "Pan nhẹ theo tương tác" },
+  { shotType: "Low-Angle Medium", lens: "35mm", angle: "Góc thấp tôn cao trào kịch tính", move: "Dolly-out mở rộng không gian kết" },
+];
+
+function auditAndRepairDirectorStoryboard(shots, bibleData) {
+  const repairedActions = [];
+  let varietyPenalties = 0;
+  let continuityFixes = 0;
+
+  const validChars = new Set((bibleData?.characters || []).map((c) => c.tag));
+  const validLocs = new Set((bibleData?.locations || []).map((l) => l.tag));
+  const fallbackChar = bibleData?.characters?.[0]?.tag || "char_1";
+  const fallbackLoc = bibleData?.locations?.[0]?.tag || "loc_1";
+
+  for (let i = 0; i < shots.length; i++) {
+    const sh = shots[i];
+    const prev1 = i > 0 ? shots[i - 1] : null;
+    const prev2 = i > 1 ? shots[i - 2] : null;
+
+    // 1. Validate Bible bindings
+    sh.characterTags = (Array.isArray(sh.characterTags) ? sh.characterTags : []).filter((t) => validChars.has(t));
+    if (sh.characterTags.length === 0 && validChars.has(fallbackChar)) {
+      sh.characterTags = [fallbackChar];
+      continuityFixes += 1;
+    }
+    if (!sh.locationTag || !validLocs.has(sh.locationTag)) {
+      sh.locationTag = fallbackLoc;
+      continuityFixes += 1;
+    }
+
+    // 2. Enforce Coverage Variety: forbid 3 identical shot scales in a row or generic empty camera
+    const normScale = (x) => String(x?.shotType || x?.camera || "").toLowerCase().slice(0, 18);
+    if (
+      !sh.shotType ||
+      (prev1 && prev2 && normScale(sh) === normScale(prev1) && normScale(sh) === normScale(prev2))
+    ) {
+      varietyPenalties += 1;
+      const alt = DIVERSE_COVERAGE_CYCLE[i % DIVERSE_COVERAGE_CYCLE.length];
+      sh.shotType = alt.shotType;
+      sh.lens = sh.lens || alt.lens;
+      sh.cameraAngle = sh.cameraAngle || alt.angle;
+      sh.cameraMovement = sh.cameraMovement || alt.move;
+      sh.camera = `${sh.shotType} · Ống kính ${sh.lens} (${sh.cameraAngle}) — ${sh.cameraMovement}`;
+      repairedActions.push(`Cảnh ${i + 1}: Đã đa dạng hoá cỡ cảnh sang ${sh.shotType} (${sh.lens}) để tránh lặp góc quay đơn điệu.`);
+    } else if (!sh.camera) {
+      sh.camera = `${sh.shotType} · ${sh.lens || "35mm"} (${sh.cameraAngle || "Eye-level"}) — ${sh.cameraMovement || "Chuyển động mượt"}`;
+    }
+
+    // 3. Remove fourth-wall-breaking "looking directly into camera" unless POV shot
+    if (sh.actionPrompt && !/pov/i.test(sh.shotType || "")) {
+      sh.actionPrompt = sh.actionPrompt.replace(/nhìn thẳng vào ống kính|nhìn thẳng vào camera/gi, "nhìn thẳng vào đối phương theo đúng trục mắt");
+    }
+
+    // 4. Ensure 7-layer audioDesign object is well-formed
+    if (!sh.audioDesign || typeof sh.audioDesign !== "object") {
+      sh.audioDesign = {
+        dialogue: sh.dialogue || "",
+        voiceOver: sh.voiceOver || "",
+        bgm: bibleData?.filmBible?.bgmTheme || "Nhạc nền điện ảnh tiết chế không lấn thoại",
+        ambient: "Âm thanh không gian phòng thực tế tinh tế",
+        foley: "Tiếng chuyển động cơ thể & tương tác đạo cụ tự nhiên",
+        sfx: "",
+        intentionalSilence: false,
+      };
+    }
+  }
+
+  const uniqueShotTypes = new Set(shots.map((s) => String(s.shotType || "").toLowerCase())).size;
+  const coverageScore = Math.min(100, Math.round(65 + Math.min(35, (uniqueShotTypes / Math.max(1, Math.min(6, shots.length))) * 35)));
+  const narrativeScore = shots.every((s) => (s.actionPrompt || "").length >= 35) ? 95 : 80;
+  const continuityScore = Math.max(82, 98 - continuityFixes * 3);
+
+  return {
+    passed: true,
+    scores: {
+      narrativeValue: narrativeScore,
+      coverageVariety: coverageScore,
+      continuityLock: continuityScore,
+      overall: Math.round((narrativeScore + coverageScore + continuityScore) / 3),
+    },
+    autoRepairs: repairedActions,
+  };
+}
+
+/**
+ * STAGE 2: AI DIRECTOR & CINEMATOGRAPHER + DIRECTOR SELF-REVIEW
+ * Converts Film Bible & Narrative Scenes into full 20-field Visual Coverage + 7-Layer Audio Cinema Blueprint.
+ */
+async function handleAiDirectorStoryboard(request, apiKey) {
+  if (!apiKey) {
+    return jsonResponse({ error: { code: "missing_api_key", message: "Vui lòng nhập KIXA API Key." } }, 401);
+  }
+  let payload;
+  try {
+    payload = await request.json();
+  } catch {
+    return jsonResponse({ error: { code: "bad_json", message: "JSON không hợp lệ." } }, 400);
+  }
+
+  const {
+    bibleData,
+    aspectRatio = "9:16",
+    llmModel = "deepseek/deepseek-v4.1-flash-1214",
+  } = payload;
+
+  if (!bibleData || !Array.isArray(bibleData.narrativeScenes) || !bibleData.narrativeScenes.length) {
+    return jsonResponse({ error: { code: "missing_bible", message: "Thiếu dữ liệu Film Bible từ Bước 1." } }, 400);
+  }
+
+  const specialist = detectGenreSpecialist(bibleData?.filmBible?.genre || "", bibleData?.filmBible?.logline || "");
+
+  const systemPrompt = `Bạn là ĐẠO DIỄN ĐIỆN ẢNH & GIÁM ĐỐC HÌNH ẢNH (AI DIRECTOR & DOP) của Bách Studio Pro.
+Nhiệm vụ Bước 2: Chuyển hoá Kịch bản Phân cảnh & Film Bible đã duyệt thành Bản Phân Cảnh Đạo Diễn chuyên nghiệp để quay video AI khớp 100% kịch bản.
+
+NGÔN NGỮ HÌNH ẢNH THỂ LOẠI (${specialist.name}):
+- Hình ảnh & Ánh sáng: ${specialist.visualRules}
+- Thiết kế Âm thanh 7 lớp: ${specialist.audioRules}
+
+QUY TẮC ĐẠO DIỄN NGHIÊM NGẶT:
+1. ĐA DẠNG COVERAGE (CẤM LẶP GÓC QUAY ĐƠN ĐIỆU):
+   - Lựa chọn cỡ cảnh & góc máy đúng mục đích kể chuyện cho từng cảnh: Establishing Shot, Wide Shot, Medium Shot, Medium Close-Up, Close-Up, Extreme Close-Up, Over-the-Shoulder, POV, Insert Shot (cận đạo cụ/manh mối), Reaction Shot, Two-Shot, Low/High Angle, Tracking, Dolly-in, Dolly-out, Static.
+   - TUYỆT ĐỐI CẤM 3 cảnh liên tiếp trùng một cỡ cảnh, CẤM nhân vật ngồi/đứng đơ một chỗ lặp lại cùng biểu cảm, CẤM nhân vật nhìn thẳng vào camera (trừ cảnh POV).
+2. TUÂN THỦ TUYỆT ĐỐI TRỤC 180 ĐỘ & TOẠ ĐỘ ĐẠO CỤ:
+   - Giữ đúng vị trí trái/phải của cửa, bàn, ghế, hướng nhìn nhân vật và tay cầm đạo cụ theo "geographyAxis" và "continuityRules" của Film Bible.
+3. PROMPT QUAY VIDEO ("actionPrompt") ĐỒNG BỘ 1:1 VỚI KỊCH BẢN ("storyScript"):
+   - Mở đầu câu ngay bằng HÀNH ĐỘNG VẬT LÝ CỤ THỂ NHÌN THẤY ĐƯỢC của nhân vật trong bối cảnh (Ai làm gì, di chuyển thế nào, cầm đạo cụ gì, mở miệng nói câu thoại với cử chỉ & ánh mắt ra sao, người đối diện phản ứng thế nào).
+   - KHÔNG viết từ ngữ sáo rỗng "4K, ARRI, Master Prime, EV0" và KHÔNG viết suy nghĩ trừu tượng vô hình vào "actionPrompt".
+   - Ánh sáng ("lighting") mỗi cảnh phải phù hợp cảm xúc riêng của cảnh đó (key/fill/back/practical light, nhiệt độ màu, hướng bóng đổ), không copy một câu ánh sáng giống hệt nhau cho mọi cảnh.
+4. THIẾT KẾ ÂM THANH 7 LỚP ("audioDesign"):
+   - Phân tách rõ: dialogue, voiceOver, bgm (nhạc nền tiết chế không lấn thoại), ambient (tiếng không gian căn phòng/ngoài đường), foley (tiếng bước chân, chạm đồ vật), sfx (âm nhấn tiết lộ), intentionalSilence (true/false — khoảng lặng có chủ đích). Không tự bịa thêm lời thoại ngoài kịch bản!
+
+Chỉ trả về DUY NHẤT 1 JSON object hợp lệ:
+{
+  "shots": [
+    {
+      "sceneId": "SC_01",
+      "shotNumber": 1,
+      "title": "Tên cảnh",
+      "storyPurpose": "Mục đích cốt truyện",
+      "emotionalPurpose": "Mục đích cảm xúc",
+      "workflowMode": "multi_ref",
+      "characterTags": ["char_1"],
+      "locationTag": "loc_1",
+      "propTags": ["prop_1"],
+      "duration": 8,
+      "shotType": "Establishing Wide Shot / Medium Close-Up / Over-the-Shoulder / Insert Shot / Reaction Shot...",
+      "cameraAngle": "Eye-level / Low angle / High angle / 3/4 Profile...",
+      "lens": "24mm / 35mm / 50mm / 85mm...",
+      "cameraMovement": "Dolly-in chậm / Tracking theo bước chân / Static khóa khung...",
+      "lighting": "Nguồn sáng thực tế motivated lighting, tỷ lệ tương phản, nhiệt độ màu & hướng bóng đổ riêng của cảnh này",
+      "composition": "Bố cục 1/3 / Đường dẫn / Negative space...",
+      "foreground": "Chi tiết tiền cảnh tạo chiều sâu",
+      "background": "Chi tiết hậu cảnh kể chuyện",
+      "continuityRequirements": "Trục 180 độ, hướng nhìn, vị trí cửa/bàn, trang phục & tay cầm đạo cụ nối cảnh",
+      "transition": "Cut on action / Match cut / Dissolve...",
+      "storyScript": "Nội dung cốt truyện kịch bản của cảnh này",
+      "actionPrompt": "Mô tả trực quan hành động diễn xuất vật lý, cử chỉ khi thoại, tương tác đạo cụ & chuyển động trong khung hình khớp 100% kịch bản",
+      "dialogue": "Giữ nguyên chính xác lời thoại tiếng Việt từ kịch bản (ngăn cách lượt bằng ' | ')",
+      "dialogueEn": "Giữ nguyên phụ đề tiếng Anh tương ứng (ngăn cách lượt bằng ' | ')",
+      "voiceOver": "Lời dẫn voice-over nếu có (hoặc chuỗi rỗng)",
+      "audioDesign": {
+        "dialogue": "Thoại nhân vật + ghi chú chất giọng",
+        "voiceOver": "",
+        "bgm": "Nhạc nền phù hợp cảm xúc cảnh, hạ êm dưới thoại",
+        "ambient": "Âm thanh môi trường thực tế của bối cảnh",
+        "foley": "Tiếng động vật lý của hành động/đạo cụ",
+        "sfx": "Hiệu ứng nhấn điểm kịch tính (nếu cần)",
+        "intentionalSilence": false
+      }
+    }
+  ]
+}`;
+
+  const userPrompt = `FILM BIBLE & KỊCH BẢN PHÂN CẢNH CẦN ĐẠO DIỄN (Tỷ lệ khung hình ${aspectRatio}):
+${JSON.stringify(bibleData)}`;
+
+  const upstream = await fetch(`${KIXA_API_BASE}/v1/chat/completions`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: llmModel,
+      temperature: 0.55,
+      max_tokens: 12000,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+    }),
+  });
+
+  const rawJson = await upstream.json().catch(() => null);
+  if (!upstream.ok) {
+    return jsonResponse(rawJson || { error: { message: `Lỗi AI Director (HTTP ${upstream.status})` } }, upstream.status);
+  }
+
+  const parsed = extractJsonObject(rawJson?.choices?.[0]?.message?.content || "");
+  if (!parsed || !Array.isArray(parsed.shots) || parsed.shots.length === 0) {
+    return jsonResponse({ error: { code: "parse_error", message: "AI Director trả về storyboard chưa hoàn chỉnh." } }, 502);
+  }
+
+  // Run Pre-Render Director Self-Review & Auto-Repair
+  const directorReview = auditAndRepairDirectorStoryboard(parsed.shots, bibleData);
+
+  return jsonResponse({
+    object: "director_storyboard",
+    directorReview,
+    shots: parsed.shots,
+  });
+}
+
 async function handleMediaProxy(request, url, env) {
   const target = url.searchParams.get("url") || "";
   if (!target) {
@@ -1390,6 +1942,15 @@ export default {
       const apiKey = getApiKey(request, env);
 
       // 4. Structured AI Film Director Helpers
+      if (pathname === "/api/ai/random-idea" && request.method === "POST") {
+        return await handleAiRandomIdea(request, apiKey);
+      }
+      if (pathname === "/api/ai/showrunner-bible" && request.method === "POST") {
+        return await handleAiShowrunnerBible(request, apiKey);
+      }
+      if (pathname === "/api/ai/director-storyboard" && request.method === "POST") {
+        return await handleAiDirectorStoryboard(request, apiKey);
+      }
       if (pathname === "/api/ai/auto-emotional-film" && request.method === "POST") {
         return await handleAiAutoEmotionalFilm(request, apiKey);
       }

@@ -282,6 +282,253 @@ export function pickRecommendedModelId(workflowMode, preset = "muse_70d", models
   );
 }
 
+
+/* ======================== PHASE C & D: CHARACTER CONSISTENCY, 7-LAYER AUDIO & SMART MODEL ROUTER ======================== */
+
+/**
+ * Builds an immutable, canonical Identity + Costume Lock string from the 14-field Character Bible
+ * so a character's face, age, hair, proportions, and outfit are NEVER described inconsistently across scenes.
+ */
+export function buildCanonicalCharacterLock(ch) {
+  if (!ch) return "";
+  if (ch.isProduct) {
+    return `${ch.name}: giữ nguyên 100% thiết kế, tỷ lệ, màu sắc, nhãn chữ, logo & chất liệu gốc (${ch.appearance || ch.imagePrompt || ""})`;
+  }
+  const structured = [
+    ch.ageAppearance,
+    ch.facialIdentity,
+    ch.hairstyle ? `tóc ${ch.hairstyle}${ch.hairColor ? " màu " + ch.hairColor : ""}` : "",
+    ch.skinAppearance,
+    ch.bodyProportions,
+    ch.clothing ? `mặc cố định ${ch.clothing}` : "",
+    ch.accessories && !/^không$/i.test(ch.accessories) ? `phụ kiện ${ch.accessories}` : "",
+  ]
+    .map((x) => String(x || "").trim())
+    .filter(Boolean);
+
+  if (structured.length >= 2) {
+    return `${ch.name} (${structured.join(", ")})`;
+  }
+  return `${ch.name} (${String(ch.appearance || ch.imagePrompt || "giữ nguyên gương mặt & trang phục").trim()})`;
+}
+
+/**
+ * Builds the 7-Layer Cinema Audio prompt block (Dialogue, Voice-Over, BGM, Ambient, Foley, SFX, Intentional Silence)
+ * with consistent per-character voiceIdentity and strict anti-hallucinated-speech rule.
+ */
+export function buildSevenLayerAudioPrompt(shot, project) {
+  if (shot?.enableAudio === false) return "";
+  const ad = shot?.audioDesign && typeof shot.audioDesign === "object" ? shot.audioDesign : null;
+  const isSilent = Boolean(shot?.intentionalSilence || ad?.intentionalSilence);
+
+  if (isSilent) {
+    const quietAmb = ad?.ambient || "tiếng không gian tĩnh lặng nghẹt thở rất khẽ";
+    return `[Âm thanh điện ảnh — Khoảng lặng có chủ đích: Tạm ngưng nhạc nền, chỉ giữ ${quietAmb}, hoàn toàn KHÔNG có lời thoại]`;
+  }
+
+  // If project does NOT have structured 7-layer audioDesign (legacy project), preserve existing clean BGM + dialogue behavior
+  if (!ad && !shot?.voiceOver) {
+    return buildCleanAudioPromptBlock(shot, project);
+  }
+
+  const chars = project?.characters || [];
+  const activeVoices = (shot?.characterTags || [])
+    .map((t) => chars.find((c) => c.tag === t))
+    .filter((c) => c && c.voiceIdentity)
+    .map((c) => `${c.name}: giọng ${c.voiceIdentity}`)
+    .join("; ");
+
+  const segments = [];
+  const dialogue = String(shot?.dialogue || "").trim();
+  const voiceOver = String(shot?.voiceOver || ad?.voiceOver || "").trim();
+
+  if (dialogue) {
+    segments.push(
+      `Lời thoại khớp đúng nhân vật trên hình${activeVoices ? ` (${activeVoices})` : ""}: "${dialogue}" (không tự thêm thoại ngoài kịch bản)`
+    );
+  } else if (!voiceOver) {
+    segments.push("Không có lời thoại (cấm tự phát sinh tiếng người nói ngoài kịch bản)");
+  }
+
+  if (voiceOver) {
+    segments.push(`Voice-over dẫn chuyện ấm rõ: "${voiceOver}"`);
+  }
+  if (ad?.ambient) segments.push(`Âm nền không gian: ${ad.ambient}`);
+  if (ad?.foley) segments.push(`Tiếng động vật lý (Foley): ${ad.foley}`);
+  if (ad?.sfx) segments.push(`Điểm nhấn âm thanh (SFX): ${ad.sfx}`);
+
+  const bgmDesc = ad?.bgm || project?.filmBible?.bgmTheme || project?.bgmTheme || "";
+  if (bgmDesc) {
+    segments.push(
+      dialogue || voiceOver
+        ? `Nhạc nền tiết chế hạ nhẹ dưới lời thoại (không lấn thoại): ${bgmDesc}`
+        : `Nhạc nền cảm xúc liền mạch: ${bgmDesc}`
+    );
+  }
+
+  return segments.length ? `[Thiết kế Âm thanh Điện ảnh: ${segments.join(". ")}]` : "";
+}
+
+/**
+ * Inspects whether a real KIXA model supports a given duration & aspect ratio based on its actual schema.
+ */
+export function inspectModelSchemaFit(model, desiredDuration = 8, desiredAspect = "9:16") {
+  const params = model?.params || [];
+  let maxSupportedDur = 10;
+  let exactDurFit = false;
+  let aspectSupported = true;
+  let hasSeedParam = false;
+
+  for (const p of params) {
+    if (p.name === "seed") hasSeedParam = true;
+    if (p.name === "duration" || p.name === "p_duration") {
+      if (Array.isArray(p.options) && p.options.length) {
+        const nums = p.options.map((o) => Number(String(o.value).split("|")[0])).filter((n) => !Number.isNaN(n));
+        if (nums.length) {
+          maxSupportedDur = Math.max(...nums);
+          exactDurFit = nums.some((n) => Math.abs(n - desiredDuration) <= 1);
+        }
+      } else if (typeof p.max === "number") {
+        maxSupportedDur = p.max;
+        exactDurFit = desiredDuration >= (p.min ?? 1) && desiredDuration <= p.max;
+      }
+    }
+    if ((p.name === "aspect_ratio" || p.name === "p_aspect_ratio") && Array.isArray(p.options) && p.options.length) {
+      aspectSupported = p.options.some((o) => String(o.value) === desiredAspect);
+    }
+  }
+  return { maxSupportedDur, exactDurFit, aspectSupported, hasSeedParam };
+}
+
+/**
+ * Smart Video Model Router (PHẦN 6 & PHẦN 14):
+ * Selects the optimal real KIXA video server per shot based on:
+ * - Actual reference requirements (Multi-Ref vs I2V vs Start-End vs LipSync vs T2V)
+ * - Native audio need (dialogue / voice-over scenes strongly prefer native-audio servers)
+ * - Duration & aspect ratio schema compatibility
+ * - Budget tier ("economy" / "muse_70d", "auto_smart", "cinema_pro")
+ * - Family consistency lock (keeps shots within the same visual model family unless specialized mode is required)
+ */
+export function selectOptimalModelForShot({
+  shot,
+  project,
+  models = [],
+  budgetTier = "auto_smart",
+  preferredFamily = "",
+}) {
+  const videoModels = (models || []).filter((m) => {
+    const cap = analyzeModelCapabilities(m);
+    return !cap.isImage && m.output !== "text";
+  });
+  if (!videoModels.length) return "muse-video-2-sv1";
+
+  const refs = collectShotReferenceAssets(shot, project);
+  const needMultiRef = refs.length >= 2 && (!shot?.workflowMode || shot.workflowMode === "multi_ref");
+  const needI2V = refs.length === 1 || shot?.workflowMode === "i2v";
+  const needStartEnd = shot?.workflowMode === "start_end" && Boolean(shot?.startFrameUrl && shot?.endFrameUrl);
+  const needLipSync = shot?.workflowMode === "lipsync" && Boolean(shot?.audioUrl);
+  const hasSpeech = Boolean((shot?.dialogue || shot?.voiceOver || "").trim()) && shot?.enableAudio !== false;
+  const desiredDur = Number(shot?.duration) || 8;
+  const desiredAspect = shot?.aspectRatio || project?.aspectRatio || "9:16";
+  const targetFam = preferredFamily || (budgetTier === "cinema_pro" ? "seedance" : "muse");
+
+  let bestId = videoModels[0].id;
+  let bestScore = -1e9;
+
+  for (const m of videoModels) {
+    const cap = analyzeModelCapabilities(m);
+    const fit = inspectModelSchemaFit(m, desiredDur, desiredAspect);
+    const estCost = estimateLocalShotCost({ ...shot, duration: desiredDur }, m) || m.price_from || 500;
+    let score = 0;
+
+    // Hard mode requirements
+    if (needLipSync) {
+      if (!cap.isLipSync) continue;
+      score += 500;
+    } else if (cap.isLipSync) {
+      score -= 400;
+    }
+
+    if (needStartEnd) {
+      if (!cap.supportsStartEnd) continue;
+      score += 320;
+    }
+
+    if (needMultiRef) {
+      score += cap.supportsMultiRef ? 260 : cap.supportsI2V ? 40 : -220;
+    } else if (needI2V) {
+      score += cap.supportsI2V || cap.supportsMultiRef ? 180 : -180;
+    }
+
+    // Audio & Speech support
+    if (hasSpeech) {
+      score += cap.hasNativeAudio ? 210 : -150;
+    } else if (shot?.enableAudio !== false) {
+      score += cap.hasNativeAudio ? 95 : 0;
+    }
+
+    // Schema duration & aspect ratio fit
+    if (!fit.aspectSupported) score -= 240;
+    score += fit.exactDurFit ? 85 : fit.maxSupportedDur >= desiredDur ? 40 : -90;
+
+    // Visual consistency across the film (keep same family when capabilities match!)
+    if (m.family === targetFam) score += 155;
+    if (m.id === "muse-video-2-sv1" && (budgetTier === "economy" || budgetTier === "muse_70d" || budgetTier === "auto_smart")) {
+      score += 130;
+    }
+
+    // Cost vs quality tier weighting
+    if (budgetTier === "economy" || budgetTier === "muse_70d") {
+      score -= estCost * 0.14;
+    } else if (budgetTier === "auto_smart") {
+      score -= estCost * 0.045;
+    } else if (budgetTier === "cinema_pro") {
+      score -= estCost * 0.008;
+      if (m.family === "seedance" || m.family === "kling" || m.family === "wan") score += 90;
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestId = m.id;
+    }
+  }
+
+  return bestId;
+}
+
+/**
+ * Bounded Smart Failover Router: skips all previously attempted model IDs on this shot
+ * and respects per-shot cost ceiling so fallback never triggers an unexpected expensive bill.
+ */
+export function findSmartFallbackModel({
+  failedModelId,
+  shot,
+  project,
+  models = [],
+  triedModelIds = [],
+  maxCostVnd = 6000,
+}) {
+  const excluded = new Set([failedModelId, ...(triedModelIds || [])]);
+  const pool = (models || []).filter((m) => {
+    if (excluded.has(m.id)) return false;
+    const cap = analyzeModelCapabilities(m);
+    if (cap.isImage || m.output === "text") return false;
+    const est = estimateLocalShotCost(shot, m) || m.price_from || 0;
+    return est <= maxCostVnd;
+  });
+  if (!pool.length) return null;
+
+  const failedObj = models.find((m) => m.id === failedModelId);
+  const chosenId = selectOptimalModelForShot({
+    shot,
+    project,
+    models: pool,
+    budgetTier: "auto_smart",
+    preferredFamily: failedObj?.family || "muse",
+  });
+  return pool.find((m) => m.id === chosenId) || findFallbackModel(failedModelId, pool, shot?.workflowMode);
+}
+
 export function findFallbackModel(failedModelId, models, workflowMode) {
   const current = models.find((m) => m.id === failedModelId);
   const candidates = models.filter((m) => {
@@ -383,7 +630,7 @@ export function collectShotReferenceAssets(shot, project) {
         url: ch.imageUrl,
         label: isProd
           ? `sản phẩm thật ${ch.name} (chỉ trích xuất đúng vật thể sản phẩm chính, giữ nguyên 100% hình dáng, logo, chữ trên nhãn, màu sắc & chất liệu gốc, tách bỏ nền chụp điện thoại cũ)`
-          : `nhân vật ${ch.name} (giữ đúng gương mặt & trang phục)`,
+          : `nhân vật ${buildCanonicalCharacterLock(ch)}`,
         role: isProd ? "product" : "character",
       });
     }
@@ -473,33 +720,63 @@ export function buildKixaPayload({ shot, project, model, resolveHttpsUrl }) {
     if (shot.dialogue && shot.enableAudio !== false) parts.push(`Lời thoại: "${shot.dialogue}"`);
     if (shot.soundCue && shot.enableAudio !== false) parts.push(`Âm thanh: ${shot.soundCue}`);
   } else {
-    if (project?.visualStyle) parts.push(`[Phong cách: ${project.visualStyle}]`);
-    if (activeLoc && (activeLoc.name || activeLoc.atmosphere)) {
-      parts.push(`[Bối cảnh & sơ đồ không gian cố định: ${activeLoc.name}${activeLoc.atmosphere ? ` — ${activeLoc.atmosphere}` : ""}]`);
-    }
-    if (project?.sceneContinuityAnchor) {
-      parts.push(`[Khoá toạ độ không gian & trục góc quay: ${project.sceneContinuityAnchor}]`);
-    }
-    // Inject text-appearance lock for tagged NPCs/characters that don't have a reference image yet (0đ NPC consistency!)
+    // 1. ACTION-FIRST: Shot Scale/Lens/Movement + Concrete Story Action right in the primary attention window!
+    const camHeader =
+      shot.shotType || shot.camera
+        ? `[Quay phim: ${
+            shot.camera ||
+            [shot.shotType, shot.lens, shot.cameraAngle, shot.cameraMovement].filter(Boolean).join(" · ")
+          }]`
+        : "";
+    if (camHeader) parts.push(camHeader);
+    if (shot.actionPrompt) parts.push(shot.actionPrompt);
+
+    // 2. Canonical Character & Costume Lock (for characters without @Image ref, or reinforcing costume continuity)
     const textLockedChars = (shot.characterTags || [])
       .map((t) => (project?.characters || []).find((c) => c.tag === t))
-      .filter((c) => c && !c.imageUrl && (c.appearance || c.imagePrompt));
+      .filter((c) => c && !c.imageUrl);
     if (textLockedChars.length > 0) {
-      parts.push(
-        `[Khoá ngoại hình nhân vật phụ cố định: ${textLockedChars
-          .map((c) => `${c.name} (${c.role ? c.role + ": " : ""}${c.appearance || c.imagePrompt})`)
-          .join("; ")}]`
-      );
+      parts.push(`[Khoá nhân vật & trang phục: ${textLockedChars.map((c) => buildCanonicalCharacterLock(c)).join("; ")}]`);
     }
-    if (shot.camera) parts.push(`[Góc máy giữ đúng trục: ${shot.camera}]`);
-    if (shot.actionPrompt) parts.push(shot.actionPrompt);
-    const cleanAudioBlock = buildCleanAudioPromptBlock(shot, project);
-    if (cleanAudioBlock) parts.push(cleanAudioBlock);
 
-    const useCnCinemaFormula = project?.cnPromptMode !== false;
+    // 3. Prop Lock (from Film Bible props)
+    const activeProps = (shot.propTags || [])
+      .map((pt) => (project?.props || []).find((pr) => pr.tag === pt))
+      .filter(Boolean);
+    if (activeProps.length > 0) {
+      parts.push(`[Đạo cụ cố định: ${activeProps.map((pr) => `${pr.name} (${pr.appearance})`).join("; ")}]`);
+    }
+
+    // 4. Location Geography, Composition & Scene-Specific Motivated Lighting
+    if (activeLoc && (activeLoc.name || activeLoc.geographyAxis || activeLoc.atmosphere)) {
+      const geo = activeLoc.geographyAxis || activeLoc.atmosphere || "";
+      parts.push(`[Không gian ${activeLoc.name}${geo ? `: ${geo}` : ""}]`);
+    }
+    const visualDetails = [
+      shot.lighting ? `Ánh sáng: ${shot.lighting}` : activeLoc?.lightingMotivation ? `Ánh sáng: ${activeLoc.lightingMotivation}` : "",
+      shot.composition ? `Bố cục: ${shot.composition}` : "",
+      shot.foreground ? `Tiền cảnh: ${shot.foreground}` : "",
+      shot.background ? `Hậu cảnh: ${shot.background}` : "",
+      shot.continuityRequirements || project?.filmBible?.continuityRules || project?.sceneContinuityAnchor || "",
+      project?.filmBible?.colorPalette || "",
+    ]
+      .map((x) => String(x || "").trim())
+      .filter(Boolean);
+    if (visualDetails.length > 0) {
+      parts.push(`[Hình ảnh & Liên tục: ${visualDetails.join(". ")}]`);
+    } else if (project?.visualStyle) {
+      parts.push(`[Phong cách hình ảnh: ${project.visualStyle}]`);
+    }
+
+    // 5. 7-Layer Cinema Audio Engine (or Legacy Clean BGM + Dialogue)
+    const audioLayerBlock = buildSevenLayerAudioPrompt(shot, project);
+    if (audioLayerBlock) parts.push(audioLayerBlock);
+
+    // 6. Concise stability tail tag (only if project doesn't have custom horror/chiaroscuro lighting that conflicts with flat exposure)
+    const isLowKeyGenre = /horror|kinh dị|detective|trinh thám/i.test(project?.filmBible?.genre || project?.genre || "");
     const rawAction = String(shot.actionPrompt || "");
-    if (useCnCinemaFormula && !rawAction.includes("恒定曝光") && !rawAction.includes("电影级丝滑")) {
-      const cnTag = (shot.cnCinemaTag || DEFAULT_CN_CONTINUITY_TAG).trim();
+    if (!isLowKeyGenre && project?.cnPromptMode && !rawAction.includes("恒定曝光") && !rawAction.includes("电影级丝滑")) {
+      const cnTag = (shot.cnCinemaTag || "电影级真实质感，色温与曝光稳定无闪烁，动作自然流畅贴合剧情").trim();
       if (cnTag) parts.push(`[${cnTag}]`);
     }
   }
@@ -585,6 +862,14 @@ export function buildKixaPayload({ shot, project, model, resolveHttpsUrl }) {
     if (p.name === "ref_type") {
       body.ref_type = chooseClosestOption(p.options, p.default || "image");
       continue;
+    }
+
+    if (p.name === "seed" && (shot.seed || project?.consistencySeed)) {
+      const rawSeed = Number(shot.seed || project.consistencySeed);
+      if (Number.isFinite(rawSeed) && rawSeed > 0) {
+        body.seed = Math.round(rawSeed);
+        continue;
+      }
     }
 
     if (p.name === "negative_prompt") {
