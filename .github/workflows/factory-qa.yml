@@ -1,0 +1,41 @@
+name: Bách Studio Factory QA
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches:
+      - feat/bach-studio-pro-factory
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bach-studio-factory-qa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  factory-acceptance:
+    name: Factory regression and acceptance tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check core JavaScript syntax
+        run: |
+          node --check src/worker.js
+          node --check public/app.js
+          node --check public/kixa-router.js
+          node --check public/film-exporter.js
+          node --check public/film-factory.js
+          node --check public/sw.js
+
+      - name: Run One-Click Factory acceptance suite
+        run: node scripts/qa-acceptance-tests.mjs
