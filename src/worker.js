@@ -194,7 +194,8 @@ Chỉ trả về DUY NHẤT 1 JSON object hợp lệ (không kèm lời giải t
       "characterTags": ["char_1"],
       "locationTag": "loc_1",
       "actionPrompt": "Mô tả chi tiết hình ảnh, diễn xuất, biểu cảm, chuyển động vật lý và ánh sáng cân bằng EV0 cho cảnh này (KHÔNG mô tả tiếng ồn môi trường tạp âm).",
-      "dialogue": "Lời thoại nhân vật hoặc lời dẫn chuyện (để chuỗi rỗng nếu cảnh không có thoại)",
+      "dialogue": "Lời thoại tiếng Việt (nếu cảnh có nhiều lượt đối đáp thì ngăn cách từng lượt bằng dấu ' | '; để rỗng nếu không thoại)",
+      "dialogueEn": "Phụ đề Tiếng Anh tự nhiên khớp từng lượt với dialogue (ngăn cách lượt bằng ' | '; để rỗng nếu không thoại)",
       "soundCue": "CHỈ ghi nhạc nền Background Music đồng nhất xuyên suốt toàn phim (cùng nhạc cụ & BPM ở mọi cảnh, tuyệt đối không ghi tiếng ồn môi trường như mưa/gió/bước chân/còi xe)"
     }
   ]
@@ -206,7 +207,7 @@ QUY TẮC CHỌN "workflowMode" CHO TỪNG SHOT:
 - "start_end": Cảnh chuyển giao biến đổi không gian/thời gian mượt giữa khung đầu và khung cuối.
 - "lipsync": Cảnh cận mặt nhân vật nói lời thoại quan trọng cần khớp môi chính xác.
 
-Hãy tạo đúng ${clampedShots} shots có nhịp điệu điện ảnh rõ ràng (Mở đầu -> Cao trào -> Kết đọng cảm xúc).`;
+QUY TẮC LOGIC GÓC QUAY PHIM TRUYỀN HÌNH: Giữ cố định vị trí trái/phải của cửa, bàn ghế, đạo cụ và giữ CÙNG TRỤC GÓC MÁY CHỦ ĐẠO giữa các cảnh liên tiếp trong cùng không gian (đang ngồi ghế hay đi trên cùng con đường thì cảnh nối tiếp phải giữ đúng trục góc quay và hướng đi đó, cấm lật ngược trái-phải). Hãy tạo đúng ${clampedShots} shots liền mạch.`;
 
   const userPrompt = `Ý tưởng / Cốt truyện: ${String(idea).trim()}
 Số lượng cảnh (shots): ${clampedShots}
@@ -544,8 +545,10 @@ ${arcGuide}
 3. ỐNG KÍNH ĐỘ NÉT SÂU T2.8–T4 MÀI SẮC ĐỒNG NHẤT (DEEP-CLARITY OPTICS):
    - KHÔNG dùng "f/1.4 xóa phông mờ nền" vì sẽ làm cảnh gần bị mờ đục khác hẳn cảnh toàn! Hãy dùng ống kính điện ảnh "ARRI Master Prime 35mm/50mm T2.8–T4 độ nét sâu sắc sảo" để kiến trúc và vật dụng bối cảnh luôn giữ độ sắc nét, trong trẻo đồng nhất ở mọi cỡ cảnh!
    - Trường "camera" mỗi cảnh CHỈ dùng ĐÚNG 1 chuyển động máy êm tốc độ đều (VD: "Trung cảnh Master Prime 35mm T2.8 độ nét sâu — Dolly push-in đẩy chậm đều", "Góc qua vai 50mm T2.8 rõ nét hậu cảnh — Pan ngang cực nhẹ", "Cận trung 50mm T4 sắc nét — Máy khóa tĩnh ổn định").
-4. QUY TẮC TRỤC 180 ĐỘ ("sceneContinuityAnchor"):
-   - Trường "sceneContinuityAnchor" phải chốt cứng đồng thời: mức phơi sáng cân bằng EV0 sáng rõ đều, nhiệt độ màu cố định, hướng nguồn sáng chính cố định và trục 180 độ (VD: Nhân vật chính giữ trục nửa trái nhìn sang phải; nhân vật phụ ở nửa phải nhìn sang trái).
+4. QUY TẮC TOẠ ĐỘ KHÔNG GIAN, HƯỚNG CỬA & KHOÁ GÓC QUAY CHUẨN PHIM TRUYỀN HÌNH ("sceneContinuityAnchor"):
+   - CHỐT SƠ ĐỒ VỊ TRÍ CỐ ĐỊNH 100%: Trong "sceneContinuityAnchor" và "locations[].atmosphere" PHẢI định vị rõ toạ độ cố định trong khung hình: Cửa ra vào nằm cố định bên TRÁI hay bên PHẢI (mở chiều nào), bàn/ghế nằm bên nào, hướng con đường chạy từ đâu sang đâu, Nhân vật chính đứng/ngồi phía nào (VD: nửa TRÁI nhìn sang PHẢI), nhân vật đối diện đứng/ngồi phía nào (nửa PHẢI nhìn sang TRÁI).
+   - CẤM TUYỆT ĐỐI LỖI PHI LOGIC VẬT LÝ: Mở cửa bên trái ở cảnh trước thì cảnh sau tuyệt đối KHÔNG ĐƯỢC biến thành cửa bên phải; tay nào cầm tiền/đạo cụ thì cảnh nối tiếp phải cầm đúng tay đó; bước ra cửa theo hướng Trái -> Phải thì cảnh ngoài hành lang/con đường nối tiếp PHẢI đi tiếp đúng hướng Trái -> Phải!
+   - KHOÁ GÓC QUAY CHỦ ĐẠO LIỀN MẠCH (MASTER CAMERA AXIS): Khi các cảnh liên tiếp vẫn diễn ra tại cùng một chỗ (đang ngồi ghế nói chuyện, đứng đối đáp trong phòng, hoặc đang đi bộ trên cùng một con đường), BẮT BUỘC GIỮ NGUYÊN CÙNG MỘT HƯỚNG ĐẶT MÁY & GÓC QUAY CHỦ ĐẠO (chỉ đẩy nhẹ tiêu cự từ Trung cảnh 35mm T2.8 sang Cận trung 50mm T2.8 trên CÙNG TRỤC GÓC NHÌN và CÙNG HẬU CẢNH sau lưng), TUYỆT ĐỐI KHÔNG nhảy góc máy sang hướng khác làm cảnh sau lệch bối cảnh so với cảnh trước!
 ${multiCutRule}
 6. THẺ KỸ THUẬT 4K CHỐNG NHẢY SÁNG GỐC TRUNG QUỐC ("cnCinemaTag"):
    - Ở mỗi shot sinh kèm trường "cnCinemaTag" bằng tiếng Trung chuẩn thương mại 4K khoá cứng độ sáng & độ nét bối cảnh: "4K超清商业短剧画质，全局均匀恒定曝光严禁忽明忽暗，全片亮度与色温严格锁定一致，深景深高锐度背景建筑与陈设边缘清晰锐利，无暗角无噪点无频闪，电影级丝滑平稳运镜，动态自然起幅无卡顿".
@@ -608,7 +611,8 @@ Chỉ trả về DUY NHẤT 1 JSON object hợp lệ (không giải thích ngoà
       "openingState": "Trạng thái đầu cảnh nối từ cảnh trước",
       "bridgeToNext": "Khoảnh khắc cuối dẫn sang cảnh sau",
       "cnCinemaTag": "${cnPromptMode ? "4K超清商业短剧画质，全局均匀恒定曝光严禁忽明忽暗，全片亮度与色温严格锁定一致，深景深高锐度背景建筑与陈设边缘清晰锐利，无暗角无噪点无频闪，电影级丝滑平稳运镜，动态自然起幅无卡顿" : ""}",
-      "dialogue": "Lời thoại tiếng Việt tự nhiên, tiếng Hệ thống '[Ting!...]' hoặc lời dẫn ngắn gọn (để rỗng nếu không thoại)",
+      "dialogue": "Lời thoại tiếng Việt tự nhiên. Nếu trong 1 cảnh có 2 lượt người nói nối tiếp nhau, BẮT BUỘC ngăn cách từng lượt nói bằng dấu ' | ' theo đúng thứ tự ai nói trước ai nói sau (VD: 'Bà chủ: Tiền nhà đâu? | Bách: Cho cháu khất vài hôm...'). Để rỗng nếu không thoại",
+      "dialogueEn": "Bản dịch phụ đề Tiếng Anh điện ảnh ngắn gọn tự nhiên khớp chính xác từng lượt nói của trường dialogue (cũng ngăn cách các lượt nói bằng ' | ', không ghi tên người nói vào phụ đề Anh; để rỗng nếu dialogue rỗng)",
       "soundCue": "Nhạc nền Background Music đồng nhất xuyên suốt (ghi đúng bản phối bgmTheme, không tạp âm môi trường)"
     }
   ]
@@ -858,7 +862,8 @@ Chỉ trả về DUY NHẤT 1 JSON object hợp lệ:
       "openingState": "Trạng thái mở cảnh",
       "bridgeToNext": "Đà chuyển động nối mượt sang cảnh tiếp theo",
       "cnCinemaTag": "4K超清商业TVC广告大片画质，精准锁定100%还原@Image1产品的真实外观造型、包装细节、LOGO文字与材质光泽（剔除原拍摄杂乱背景），融合置于高级商业摄影棚舞台，全局均匀恒定曝光严禁忽明忽暗，微距高锐度质感，丝滑环绕推拉运镜，动态起幅自然流畅",
-      "dialogue": "${wantVoiceover ? "Câu voiceover quảng cáo ngắn gọn, sang trọng, cuốn hút" : ""}",
+      "dialogue": "${wantVoiceover ? "Câu voiceover quảng cáo tiếng Việt ngắn gọn, sang trọng, cuốn hút" : ""}",
+      "dialogueEn": "${wantVoiceover ? "Natural, punchy luxury English commercial subtitle matching the Vietnamese voiceover" : ""}",
       "soundCue": "${chosenBgm}"
     }
   ]
@@ -1064,8 +1069,10 @@ async function handleAiEnhancePrompt(request, apiKey) {
     projectKind = "short_film",
     characterDetails = "",
     locationInfo = "",
+    prevShotCamera = "",
     prevShotSummary = "",
     nextShotSummary = "",
+    sceneContinuityAnchor = "",
     mentionTokens = [],
     llmModel = "deepseek/deepseek-v4.1-flash-1214",
   } = payload;
@@ -1097,7 +1104,9 @@ Hãy trau chuốt & nâng cấp cảnh quay này theo 5 tiêu chuẩn vàng:
 4. HÌNH ẢNH THƯƠNG MẠI 4K SẮC NÉT & KHOÁ SÁNG EV0:
    - Ống kính điện ảnh ARRI Master Prime T2.8–T4 độ nét sâu rõ ràng từ gương mặt nhân vật tới từng chi tiết kiến trúc hậu cảnh (không dùng f/1.4 xóa phông mù mịt).
    - Ánh sáng trường quay cân bằng hằng định EV0 sáng rõ đồng đều; NGHIÊM CẤM các từ gây sập tối, chói lòa, lập lòe, sương mù mờ đục hay tạp âm tiếng ồn môi trường.
-5. BÁM SÁT CỐT TRUYỆN & NHÂN VẬT: Giữ đúng trang phục, đạo cụ, bối cảnh cố định; không bịa thêm tình tiết mâu thuẫn với cảnh trước/sau.
+5. KỶ LUẬT LOGIC KHÔNG GIAN & GÓC QUAY PHIM TRUYỀN HÌNH (TUYỆT ĐỐI NGHIÊM NGẶT):
+   - Khớp 100% toạ độ vật lý với Cảnh trước: cửa nằm bên nào (trái/phải), mở chiều nào, ghế ngồi phía nào, con đường hướng nào, nhân vật cầm vật gì ở tay nào ở cảnh trước thì cảnh này PHẢI KHỚP Y HỆT (nghiêm cấm cảnh trước mở cửa trái sang cảnh sau lại thành cửa phải!).
+   - Nếu cảnh này vẫn diễn ra tiếp nối trong cùng phòng / cùng bàn ghế / cùng con đường với Cảnh trước: BẮT BUỘC giữ CÙNG TRỤC ĐẶT MÁY & HƯỚNG GÓC QUAY của cảnh trước (nhân vật ở nửa nào khung hình và nhìn về hướng nào vẫn giữ nguyên trục đó, hậu cảnh phía sau khớp liền mạch như phim truyền hình chuyên nghiệp, cấm đảo góc máy ngược 180 độ gây loạn mắt).
 ${mentionGuide}
 Chỉ trả về DUY NHẤT đoạn Prompt mô tả cảnh quay đã trau chuốt hoàn chỉnh bằng tiếng Việt giàu chất điện ảnh (khoảng 95–170 từ, mạch lạc, súc tích, không giải thích thêm, không đặt trong dấu ngoặc kép).`;
 
@@ -1106,7 +1115,9 @@ Chỉ trả về DUY NHẤT đoạn Prompt mô tả cảnh quay đã trau chuố
     projectLogline ? `Tóm tắt phim: ${projectLogline}` : "",
     `Vị trí cảnh: Cảnh ${shotNumber}/${totalShots}${emotionalBeat ? ` (${emotionalBeat})` : ""}${title ? ` — "${title}"` : ""} · Thời lượng: ${duration} giây`,
     visualStyle ? `Phong cách hình ảnh: ${visualStyle}` : "",
-    locationInfo ? `Bối cảnh cố định: ${locationInfo}` : "",
+    locationInfo ? `Bối cảnh & sơ đồ không gian cố định: ${locationInfo}` : "",
+    sceneContinuityAnchor ? `Trục máy & toạ độ không gian bắt buộc của phim: ${sceneContinuityAnchor}` : "",
+    prevShotCamera ? `Góc máy của cảnh ngay trước đó (giữ cùng trục góc quay nếu cùng không gian): ${prevShotCamera}` : "",
     characterDetails ? `Nhân vật / Chủ thể trong cảnh: ${characterDetails}` : "",
     prevShotSummary ? `Cảnh ngay trước đó (cần nối mượt đầu cảnh): ${prevShotSummary}` : "Đây là cảnh mở màn đầu tiên của video (cần hook thị giác cuốn hút ngay giây đầu).",
     nextShotSummary ? `Cảnh ngay tiếp theo (cuối cảnh này cần mở đà dẫn sang): ${nextShotSummary}` : "Đây là cảnh kết phim (cần điểm đọng cảm xúc / khung hình kết thật đắt giá).",
@@ -1149,6 +1160,61 @@ Chỉ trả về DUY NHẤT đoạn Prompt mô tả cảnh quay đã trau chuố
     model: llmModel,
     prompt: enhanced || prompt,
     usage: rawJson?.usage || null,
+  });
+}
+
+async function handleAiTranslateSubtitles(request, apiKey) {
+  if (!apiKey) {
+    return jsonResponse({ error: { code: "missing_api_key", message: "Cần KIXA API Key để dịch phụ đề song ngữ." } }, 401);
+  }
+  let payload;
+  try {
+    payload = await request.json();
+  } catch {
+    return jsonResponse({ error: { code: "bad_json", message: "JSON không hợp lệ." } }, 400);
+  }
+
+  const items = Array.isArray(payload?.items) ? payload.items.slice(0, 30) : [];
+  if (!items.length) {
+    return jsonResponse({ translations: {} });
+  }
+  const llmModel = payload?.llmModel || "z-ai/glm-5.3-flash";
+
+  const systemPrompt = `Bạn là Biên dịch viên Phụ đề Phim Điện Ảnh Song Ngữ Việt - Anh chuẩn Netflix.
+Nhiệm vụ: Dịch từng câu thoại tiếng Việt sang phụ đề tiếng Anh ngắn gọn, tự nhiên, giàu cảm xúc điện ảnh.
+QUY TẮC BẮT BUỘC:
+1. Nếu câu gốc có nhiều lượt nói ngăn cách bởi " | " hoặc " — ", bản dịch tiếng Anh BẮT BUỘC giữ ĐÚNG SỐ LƯỢT NÓI và ngăn cách bằng " | ".
+2. Bỏ tiền tố tên nhân vật ở đầu câu trong phụ đề tiếng Anh (VD: "Bách: Bà ơi cho cháu khất" -> "Please give me a few more days, ma'am.") để dòng phụ đề tiếng Anh gọn đẹp trên màn ảnh.
+3. Chỉ trả về DUY NHẤT 1 JSON object dạng: { "translations": { "<id>": "English subtitle..." } }`;
+
+  const userPrompt = JSON.stringify(items.map((it) => ({ id: it.id, vi: it.dialogue })));
+
+  const upstream = await fetch(`${KIXA_API_BASE}/v1/chat/completions`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: llmModel,
+      temperature: 0.3,
+      max_tokens: 4000,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+    }),
+  });
+
+  const rawJson = await upstream.json().catch(() => null);
+  if (!upstream.ok) {
+    return jsonResponse(rawJson || { error: { message: "Không thể dịch phụ đề tự động." } }, upstream.status);
+  }
+  const content = rawJson?.choices?.[0]?.message?.content || "";
+  const parsed = extractJsonObject(content);
+  return jsonResponse({
+    object: "subtitle_translations",
+    translations: parsed?.translations || {},
   });
 }
 
@@ -1338,6 +1404,9 @@ export default {
       }
       if (pathname === "/api/ai/enhance-prompt" && request.method === "POST") {
         return await handleAiEnhancePrompt(request, apiKey);
+      }
+      if (pathname === "/api/ai/translate-subtitles" && request.method === "POST") {
+        return await handleAiTranslateSubtitles(request, apiKey);
       }
 
       // 5. Public KIXA Discovery Endpoints (Cached at Cloudflare Edge)

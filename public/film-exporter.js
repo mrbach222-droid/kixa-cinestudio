@@ -20,22 +20,265 @@ function formatSrtTime(totalSeconds) {
   return `${pad(h)}:${pad(m)}:${pad(s)},${pad(ms, 3)}`;
 }
 
-export function buildSrtSubtitles(shots) {
+function stripWrappingQuotes(str) {
+  return String(str || "")
+    .trim()
+    .replace(/^['"“‘]+|['"”’]+$/g, "")
+    .trim();
+}
+
+function splitDialogueTurns(raw) {
+  const txt = String(raw || "").trim();
+  if (!txt) return [];
+  // 1) Explicit pipe or newline separator
+  let parts = txt
+    .split(/\s*\|\s*|\r?\n+/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+  // 2) Further split em-dash / double-dash speaker exchanges like: Bà chủ: '...' — Bách: '...'
+  const expanded = [];
+  for (const seg of parts) {
+    const sub = seg
+      .split(/\s+(?:—|–|--)\s+(?=[^:—–]{1,28}:|['"“‘\[])/)
+      .map((x) => x.trim())
+      .filter(Boolean);
+    expanded.push(...sub);
+  }
+
+  // 3) Parse speaker prefix & split overly long single-speaker monologues (> 92 chars) into 2 sentence beats
+  const turns = [];
+  for (const item of expanded) {
+    let speaker = "";
+    let body = item;
+    const m = item.match(/^([^:"'“‘\[\]]{1,26}):\s*(.+)$/);
+    if (m && !/^https?$/i.test(m[1])) {
+      speaker = m[1].trim();
+      body = m[2].trim();
+    }
+    body = stripWrappingQuotes(body);
+    if (!body) continue;
+
+    if (body.length > 92) {
+      const sentences = body.match(/[^.!?…]+[.!?…]+|[^.!?…]+$/g)?.map((x) => x.trim()).filter(Boolean) || [body];
+      if (sentences.length >= 2) {
+        const mid = Math.ceil(sentences.length / 2);
+        turns.push({ speaker, text: stripWrappingQuotes(sentences.slice(0, mid).join(" ")) });
+        turns.push({ speaker: "", text: stripWrappingQuotes(sentences.slice(mid).join(" ")) });
+        continue;
+      }
+    }
+    turns.push({ speaker, text: body });
+  }
+  return turns;
+}
+
+export function parseTimedSubtitleCues(shot, actualDurationSec = 0) {
+  const dur = Math.max(1.5, Number(actualDurationSec) || Number(shot?.duration) || 6);
+  const viTurns = splitDialogueTurns(shot?.dialogue || "");
+  const enTurns = splitDialogueTurns(shot?.dialogueEn || "");
+
+  if (!viTurns.length && !enTurns.length) return [];
+
+  const count = Math.max(viTurns.length, enTurns.length);
+  const rawCues = [];
+  for (let i = 0; i < count; i++) {
+    const viObj = viTurns[i] || { speaker: "", text: "" };
+    // Align English: if exact match count, pair 1:1; if 1 English string for 2 split sentences, split English roughly or show on matching turns
+    let enText = enTurns[i]?.text || "";
+    if (!enText && enTurns.length === 1 && count === 2) {
+      const enSentences = enTurns[0].text.match(/[^.!?]+[.!?]+|[^.!?]+$/g)?.map((x) => x.trim()).filter(Boolean) || [];
+      if (enSentences.length >= 2) {
+        const mid = Math.ceil(enSentences.length / 2);
+        enText = i === 0 ? enSentences.slice(0, mid).join(" ") : enSentences.slice(mid).join(" ");
+      } else if (i === 0) {
+        enText = enTurns[0].text;
+      }
+    }
+    const weight = Math.max(10, (viObj.text || enText).length);
+    rawCues.push({
+      speaker: viObj.speaker,
+      vi: viObj.text,
+      en: stripWrappingQuotes(enText),
+      weight,
+    });
+  }
+
+  const hasMultiSpeakers = new Set(rawCues.map((c) => c.speaker).filter(Boolean)).size >= 2 || rawCues.length >= 2;
+  const totalWeight = rawCues.reduce((s, c) => s + c.weight, 0) || 1;
+  const padStart = Math.min(0.16, dur * 0.03);
+  const padEnd = Math.min(0.14, dur * 0.03);
+  const usable = Math.max(0.8, dur - padStart - padEnd);
+  const gap = rawCues.length > 1 ? Math.min(0.10, usable * 0.02) : 0;
+  const speechBudget = Math.max(0.5, usable - gap * (rawCues.length - 1));
+
+  let t = padStart;
+  return rawCues.map((c, idx) => {
+    const slice = (c.weight / totalWeight) * speechBudget;
+    const start = t;
+    const end = idx === rawCues.length - 1 ? dur - padEnd : t + slice;
+    t = end + gap;
+    return {
+      start,
+      end,
+      speaker: hasMultiSpeakers ? c.speaker : "",
+      vi: c.vi,
+      en: c.en,
+    };
+  });
+}
+
+export function getActiveSubtitleCue(shot, currentTimeSec, durationSec = 0) {
+  const cues = parseTimedSubtitleCues(shot, durationSec);
+  if (!cues.length) return null;
+  const t = Math.max(0, Number(currentTimeSec) || 0);
+  return cues.find((c) => t >= c.start && t <= c.end + 0.04) || null;
+}
+
+function wrapCanvasTextLines(ctx, text, maxWidth) {
+  const words = String(text || "").trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const lines = [];
+  let current = words[0];
+  for (let i = 1; i < words.length; i++) {
+    const candidate = `${current} ${words[i]}`;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      current = candidate;
+    } else {
+      lines.push(current);
+      current = words[i];
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+function drawRoundedSubtitleBox(ctx, x, y, w, h, r) {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function renderCinemaSubtitlesOnCanvas(ctx, width, height, shot, currentTimeSec, durationSec, subtitleMode = "bilingual") {
+  if (!subtitleMode || subtitleMode === "none") return;
+  const cue = getActiveSubtitleCue(shot, currentTimeSec, durationSec);
+  if (!cue) return;
+
+  const showVi = subtitleMode !== "en_only" && Boolean(cue.vi);
+  const showEn = (subtitleMode === "bilingual" || subtitleMode === "en_only") && Boolean(cue.en);
+  if (!showVi && !showEn) return;
+
+  const isPortrait = height > width;
+  const viSize = Math.max(20, Math.round(isPortrait ? width * 0.041 : height * 0.040));
+  const enSize = Math.max(15, Math.round(viSize * 0.74));
+  const maxTextW = Math.round(width * (isPortrait ? 0.86 : 0.80));
+
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+
+  let viLines = [];
+  if (showVi) {
+    const prefix = cue.speaker ? `${cue.speaker}: ` : "";
+    ctx.font = `700 ${viSize}px "Be Vietnam Pro", system-ui, sans-serif`;
+    viLines = wrapCanvasTextLines(ctx, `${prefix}${cue.vi}`, maxTextW);
+  }
+
+  let enLines = [];
+  if (showEn) {
+    ctx.font = `500 italic ${enSize}px "Be Vietnam Pro", system-ui, sans-serif`;
+    enLines = wrapCanvasTextLines(ctx, cue.en, maxTextW);
+  }
+
+  const viLineH = Math.round(viSize * 1.32);
+  const enLineH = Math.round(enSize * 1.30);
+  const gapBetweenLangs = viLines.length && enLines.length ? Math.round(viSize * 0.22) : 0;
+  const contentH = viLines.length * viLineH + gapBetweenLangs + enLines.length * enLineH;
+
+  // Measure widest rendered line for sleek Netflix/Cinema translucent pill backdrop
+  let widest = 0;
+  if (viLines.length) {
+    ctx.font = `700 ${viSize}px "Be Vietnam Pro", system-ui, sans-serif`;
+    for (const l of viLines) widest = Math.max(widest, ctx.measureText(l).width);
+  }
+  if (enLines.length) {
+    ctx.font = `500 italic ${enSize}px "Be Vietnam Pro", system-ui, sans-serif`;
+    for (const l of enLines) widest = Math.max(widest, ctx.measureText(l).width);
+  }
+
+  const padX = Math.round(viSize * 0.68);
+  const padY = Math.round(viSize * 0.38);
+  const boxW = Math.min(width - 24, Math.round(widest + padX * 2));
+  const boxH = Math.round(contentH + padY * 2);
+  const boxX = Math.round((width - boxW) / 2);
+  const bottomMargin = Math.round(height * (isPortrait ? 0.082 : 0.062));
+  const boxY = Math.max(16, height - bottomMargin - boxH);
+
+  ctx.fillStyle = "rgba(8, 10, 15, 0.64)";
+  drawRoundedSubtitleBox(ctx, boxX, boxY, boxW, boxH, Math.round(viSize * 0.42));
+
+  let cursorY = boxY + padY;
+
+  if (viLines.length) {
+    ctx.font = `700 ${viSize}px "Be Vietnam Pro", system-ui, sans-serif`;
+    ctx.lineJoin = "round";
+    ctx.lineWidth = Math.max(3, Math.round(viSize * 0.13));
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.92)";
+    for (const line of viLines) {
+      ctx.strokeText(line, width / 2, cursorY);
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillText(line, width / 2, cursorY);
+      cursorY += viLineH;
+    }
+  }
+
+  if (enLines.length) {
+    cursorY += gapBetweenLangs;
+    ctx.font = `500 italic ${enSize}px "Be Vietnam Pro", system-ui, sans-serif`;
+    ctx.lineJoin = "round";
+    ctx.lineWidth = Math.max(2.5, Math.round(enSize * 0.13));
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.92)";
+    for (const line of enLines) {
+      ctx.strokeText(line, width / 2, cursorY);
+      ctx.fillStyle = "#F6CE7B";
+      ctx.fillText(line, width / 2, cursorY);
+      cursorY += enLineH;
+    }
+  }
+
+  ctx.restore();
+}
+
+export function buildSrtSubtitles(shots, subtitleMode = "bilingual") {
   let cursor = 0;
   let index = 1;
   const blocks = [];
 
   for (const shot of shots) {
     const dur = Math.max(1, Number(shot.duration) || 5);
-    const start = cursor;
-    const end = cursor + dur;
-    cursor = end;
-
-    const text = (shot.dialogue || "").trim();
-    if (text) {
-      blocks.push(`${index}\n${formatSrtTime(start)} --> ${formatSrtTime(end)}\n${text}\n`);
-      index += 1;
+    const cues = parseTimedSubtitleCues(shot, dur);
+    for (const cue of cues) {
+      const lines = [];
+      if (subtitleMode !== "en_only" && cue.vi) {
+        lines.push(cue.speaker ? `${cue.speaker}: ${cue.vi}` : cue.vi);
+      }
+      if ((subtitleMode === "bilingual" || subtitleMode === "en_only") && cue.en) {
+        lines.push(cue.en);
+      }
+      if (lines.length) {
+        blocks.push(
+          `${index}\n${formatSrtTime(cursor + cue.start)} --> ${formatSrtTime(cursor + cue.end)}\n${lines.join("\n")}\n`
+        );
+        index += 1;
+      }
     }
+    cursor += dur;
   }
   return blocks.join("\n");
 }
@@ -487,6 +730,7 @@ export async function mergeFilmInBrowser({
   project,
   targetShortEdge = 1080,
   burnSubtitles = true,
+  subtitleMode = "bilingual",
   masterClarity = true,
   apiKey = "",
   onProgress,
@@ -642,17 +886,10 @@ export async function mergeFilmInBrowser({
       ctx.drawImage(vid, dx, dy, dw, dh);
     }
 
-    if (burnSubtitles && shot.dialogue) {
-      const fontSize = Math.max(22, Math.round(height * 0.036));
-      ctx.font = `600 ${fontSize}px "Be Vietnam Pro", sans-serif`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "bottom";
-      const y = height - Math.round(height * 0.065);
-      ctx.lineWidth = Math.max(4, Math.round(fontSize * 0.16));
-      ctx.strokeStyle = "rgba(0, 0, 0, 0.88)";
-      ctx.strokeText(shot.dialogue, width / 2, y, width * 0.86);
-      ctx.fillStyle = "#FFFFFF";
-      ctx.fillText(shot.dialogue, width / 2, y, width * 0.86);
+    const effectiveSubMode = !burnSubtitles ? "none" : (subtitleMode || "bilingual");
+    if (effectiveSubMode !== "none" && (shot.dialogue || shot.dialogueEn)) {
+      const clipDur = Number.isFinite(vid.duration) && vid.duration > 0 ? vid.duration : (Number(shot.duration) || 6);
+      renderCinemaSubtitlesOnCanvas(ctx, width, height, shot, vid.currentTime || 0, clipDur, effectiveSubMode);
     }
   };
 

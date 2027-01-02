@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=14" />
+  <link rel="stylesheet" href="/styles.css?v=15" />
 </head>
 <body>
   <div class="app-shell">
@@ -86,6 +86,120 @@
           <button type="button" class="creator-mode-pill js-creator-mode-btn" data-mode="series">
             Phim Bộ Nhiều Tập (Drama TQ)
           </button>
+          <button type="button" class="creator-mode-pill js-creator-mode-btn" data-mode="direct_prompt">
+            Dán Prompt Đầy Đủ · Test Model
+          </button>
+        </div>
+
+        <!-- DIRECT PROMPT & FULL MODEL/SERVER TEST LAB -->
+        <div class="panel direct-prompt-panel hidden" id="direct-prompt-panel">
+          <div class="panel-header" style="margin-bottom:12px">
+            <div>
+              <div class="composer-kicker">PHÒNG TEST KỊCH BẢN CÓ SẴN &amp; TOÀN BỘ MÁY CHỦ KIXA</div>
+              <h2 class="panel-title">Tạo Video Theo Prompt Đầy Đủ · Chọn Tự Do Seedance, Muse, Kling, Wan... Kèm Giá Tiền</h2>
+              <p class="panel-desc">Dán thẳng Prompt hoặc Kịch bản bạn lấy từ ChatGPT / Claude vào đây, chọn đúng <strong>dòng Model &amp; Máy chủ (SV)</strong> kèm bảng giá VNĐ thực tế để test chất lượng hoặc dựng nhiều cảnh ngay lập tức.</p>
+            </div>
+          </div>
+
+          <div class="auto-composer-grid">
+            <div class="field-group">
+              <label for="dp-family-select">1. Chọn Dòng Model (Seedance · Muse · Kling · Wan...)</label>
+              <select id="dp-family-select" class="input-select">
+                <option value="">Tất cả dòng Model Video</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="dp-sort-select">Sắp xếp &amp; Lọc nhanh Máy chủ</label>
+              <div style="display:flex;gap:8px">
+                <select id="dp-sort-select" class="input-select" style="flex:1">
+                  <option value="price_asc" selected>Giá rẻ nhất xếp trước</option>
+                  <option value="name_asc">Theo tên Máy chủ (SV1, SV2...)</option>
+                </select>
+                <input type="text" id="dp-search-input" class="input-text" style="flex:1" placeholder="Tìm SV (VD: sv1, 1080p, kling 4.5)..." />
+              </div>
+            </div>
+
+            <div class="field-group full-width">
+              <label for="dp-model-select">2. Chọn Máy chủ Cụ thể (Hiện đầy đủ Mã SV, Tính năng &amp; Giá tiền VNĐ)</label>
+              <select id="dp-model-select" class="input-select"></select>
+              <div id="dp-quick-family-chips" class="dp-server-chips"></div>
+            </div>
+
+            <div class="field-group">
+              <label for="dp-duration">Thời lượng mỗi cảnh</label>
+              <select id="dp-duration" class="input-select">
+                <option value="3">3 giây</option>
+                <option value="5" selected>5 giây</option>
+                <option value="6">6 giây</option>
+                <option value="8">8 giây</option>
+                <option value="10">10 giây</option>
+                <option value="12">12 giây</option>
+                <option value="15">15 giây</option>
+                <option value="30">30 giây</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="dp-aspect">Tỷ lệ khung hình &amp; Độ nét</label>
+              <div style="display:flex;gap:8px">
+                <select id="dp-aspect" class="input-select" style="flex:1">
+                  <option value="9:16" selected>9:16 Dọc</option>
+                  <option value="16:9">16:9 Ngang</option>
+                  <option value="1:1">1:1 Vuông</option>
+                  <option value="21:9">21:9 Điện ảnh</option>
+                </select>
+                <select id="dp-quality" class="input-select" style="flex:1">
+                  <option value="720p" selected>720p Gốc</option>
+                  <option value="1080p">1080p Full HD</option>
+                  <option value="2k">2K</option>
+                  <option value="4k">4K</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label for="dp-parse-mode">Cách xử lý nội dung bạn dán vào</label>
+              <select id="dp-parse-mode" class="input-select">
+                <option value="single_shot" selected>Tạo 1 Video từ toàn bộ Prompt vừa dán (Test nhanh 1 cảnh)</option>
+                <option value="split_blocks">Tự tách nhiều cảnh theo "Cảnh 1, Cảnh 2 / Shot 1, Shot 2" hoặc dòng trống (Giữ nguyên chữ)</option>
+                <option value="ai_breakdown">Nhờ AI đọc Kịch bản vừa dán &amp; chia thành Storyboard hoàn chỉnh</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label>Ảnh mẫu đính kèm (Tuỳ chọn nếu test I2V / Tham chiếu)</label>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <label class="btn btn-secondary btn-sm file-label-btn">
+                  + Đính kèm Ảnh mẫu
+                  <input type="file" id="input-dp-ref-file" accept="image/*" hidden />
+                </label>
+                <button type="button" id="btn-clear-dp-ref" class="btn btn-ghost btn-xs hidden">Bỏ ảnh</button>
+                <span class="field-hint" id="dp-ref-status" style="margin:0">Không đính kèm ảnh = Chạy Text-to-Video thuần</span>
+              </div>
+            </div>
+
+            <div class="field-group full-width">
+              <label for="dp-raw-prompt">3. Dán Prompt đầy đủ hoặc Kịch bản từ ChatGPT vào đây</label>
+              <textarea id="dp-raw-prompt" class="input-textarea" rows="6" placeholder="Dán nguyên văn Prompt tiếng Việt / tiếng Anh / tiếng Trung hoặc danh sách Cảnh 1: ... Cảnh 2: ... vào đây..."></textarea>
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:10px">
+            <label class="checkbox-inline">
+              <input type="checkbox" id="chk-dp-keep-raw" checked />
+              <span>Giữ nguyên 100% nguyên văn chữ Prompt bạn dán (Không cho AI tự sửa chữ khi Test Model)</span>
+            </label>
+            <div class="dp-price-pill" id="dp-live-price-box">Dự kiến: đang tính...</div>
+          </div>
+
+          <div class="composer-footer-row" style="margin-top:12px">
+            <button type="button" id="btn-dp-estimate" class="btn btn-ghost btn-sm">Báo giá chính xác từ KIXA</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" id="btn-dp-to-storyboard" class="btn btn-secondary">Đưa Sang Storyboard</button>
+              <button type="button" id="btn-dp-render-now" class="btn btn-primary">Tạo &amp; Render Video Test Ngay</button>
+            </div>
+          </div>
         </div>
 
         <!-- PRODUCT COMMERCIAL HIGHLIGHT STUDIO (CHỤP ẢNH SẢN PHẨM -> VIDEO HIGHLIGHT CỦ NGHỆ) -->
@@ -460,23 +574,59 @@
       <section class="tab-pane" id="pane-bible" aria-labelledby="nav-tab-bible">
         <div class="section-toolbar">
           <div>
-            <h2 class="section-heading">Hồ sơ Nhân vật &amp; Bối cảnh cố định</h2>
-            <p class="section-sub">Tạo ảnh gốc bằng <strong>Muse Image (160 đ/ảnh)</strong> hoặc tải ảnh từ điện thoại/máy tính lên. Gắn vào cảnh nào là hệ thống tự khoá đúng khuôn mặt &amp; không gian đó.</p>
+            <h2 class="section-heading">Hồ sơ Nhân vật, NPC Phụ &amp; Bối cảnh cố định</h2>
+            <p class="section-sub">Bấm <strong>[+]/[−]</strong> để đóng/mở gọn từng mục. Nhân vật phụ (NPC) có thể khoá ngoại hình miễn phí bằng chữ (0 đ) hoặc tạo ảnh gốc bằng <strong>Muse Image (160 đ/ảnh)</strong>.</p>
           </div>
           <div class="toolbar-actions">
-            <button type="button" id="btn-add-character" class="btn btn-primary btn-sm">+ Thêm Nhân vật</button>
-            <button type="button" id="btn-add-location" class="btn btn-secondary btn-sm">+ Thêm Bối cảnh</button>
-            <button type="button" id="btn-render-all-bible" class="btn btn-ghost btn-sm">Tạo tất cả ảnh chưa có (160 đ/ảnh)</button>
+            <button type="button" id="btn-add-character" class="btn btn-primary btn-sm">+ Thêm NV Chính</button>
+            <button type="button" id="btn-add-npc" class="btn btn-secondary btn-sm">+ Thêm Nhân vật phụ (NPC)</button>
+            <button type="button" id="btn-add-location" class="btn btn-secondary btn-sm">+ Thêm Bối cảnh khác</button>
+            <button type="button" id="btn-render-all-bible" class="btn btn-ghost btn-sm">Tạo ảnh các mục chưa có (160 đ/ảnh)</button>
           </div>
         </div>
 
-        <div class="bible-section">
-          <h3 class="sub-heading">Nhân vật trong phim</h3>
+        <!-- Quick NPC & Location Templates Bar -->
+        <div class="preset-bar" style="margin-bottom:14px">
+          <div class="preset-item" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <select id="npc-quick-template" class="input-select input-sm" style="max-width:250px">
+              <option value="">Chọn nhanh mẫu NPC phụ...</option>
+              <option value="landlady">Bà chủ trọ khó tính (Áo hoa, búi tóc)</option>
+              <option value="tea_vendor">Cô bán trà đá đầu ngõ (Hiền hậu, dân dã)</option>
+              <option value="best_friend">Bạn thân đồng hành (Trẻ trung, gần gũi)</option>
+              <option value="rich_villain">Kẻ phản diện kiêu ngạo (Vest sang trọng)</option>
+              <option value="elder_parent">Cha / Mẹ tần tảo quê nhà (Áo sơ mi bạc màu)</option>
+              <option value="ceo_mentor">Tổng tài / Quý nhân bí ẩn (Khí chất điềm đạm)</option>
+            </select>
+            <button type="button" id="btn-add-npc-template" class="btn btn-ghost btn-xs">+ Thêm mẫu NPC này</button>
+          </div>
+          <div class="preset-item" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <select id="loc-quick-template" class="input-select input-sm" style="max-width:265px">
+              <option value="">Chọn nhanh bối cảnh phụ nối tiếp...</option>
+              <option value="alley_corridor">Hành lang &amp; Con ngõ ngay trước cửa nhà (Khớp hướng bước ra)</option>
+              <option value="street_tea_stall">Quán trà đá vỉa hè đầu ngõ (Ghế nhựa, điếu cày, nắng chiều)</option>
+              <option value="boarding_room">Phòng trọ bình dân (Cửa gỗ cố định bên phải, bàn góc trái)</option>
+              <option value="modern_office">Văn phòng công ty hiện đại (Ánh sáng sáng đều 4K)</option>
+              <option value="city_walkway">Vỉa hè hàng cây thành phố (Trục đường thẳng đồng nhất góc quay)</option>
+            </select>
+            <button type="button" id="btn-add-loc-template" class="btn btn-ghost btn-xs">+ Thêm bối cảnh này</button>
+          </div>
+        </div>
+
+        <div class="bible-section collapsible-section" id="bible-chars-section">
+          <button type="button" class="section-collapse-toggle" id="btn-toggle-bible-chars" aria-expanded="true">
+            <span class="pm-icon" id="icon-bible-chars">&minus;</span>
+            <span class="collapse-title">Nhân vật trong phim &amp; Nhân vật phụ NPC</span>
+            <span class="collapse-count-badge" id="count-bible-chars">0</span>
+          </button>
           <div class="bible-grid" id="characters-grid"></div>
         </div>
 
-        <div class="bible-section">
-          <h3 class="sub-heading">Bối cảnh &amp; Không gian</h3>
+        <div class="bible-section collapsible-section" id="bible-locs-section">
+          <button type="button" class="section-collapse-toggle" id="btn-toggle-bible-locs" aria-expanded="true">
+            <span class="pm-icon" id="icon-bible-locs">&minus;</span>
+            <span class="collapse-title">Bối cảnh &amp; Không gian quay</span>
+            <span class="collapse-count-badge" id="count-bible-locs">0</span>
+          </button>
           <div class="bible-grid" id="locations-grid"></div>
         </div>
       </section>
@@ -520,6 +670,15 @@
             <span class="field-hint" id="auto-enhance-status-text" style="margin:0">Sẵn sàng tự động trau chuốt mọi cảnh</span>
             <button type="button" id="btn-enhance-all-shots" class="btn btn-secondary btn-xs">AI Trau Chuốt Lại Toàn Bộ Cảnh</button>
           </div>
+        </div>
+
+        <!-- Quick +/- Shot Selector Rail -->
+        <div class="shot-jump-bar" id="storyboard-jump-bar">
+          <div class="shot-jump-actions">
+            <button type="button" id="btn-expand-all-shots" class="btn btn-ghost btn-xs">[+] Mở tất cả</button>
+            <button type="button" id="btn-collapse-all-shots" class="btn btn-ghost btn-xs">[&minus;] Thu gọn tất cả</button>
+          </div>
+          <div class="shot-jump-pills" id="storyboard-shot-pills"></div>
         </div>
 
         <div class="shots-list" id="shots-container"></div>
@@ -574,10 +733,19 @@
                   <input type="checkbox" id="chk-master-clarity" checked />
                   <span>Khử lúc tối lúc sáng &amp; Mài sắc bối cảnh đồng nhất (4K Mastering)</span>
                 </label>
-                <label class="checkbox-inline">
-                  <input type="checkbox" id="chk-burn-subtitles" checked />
-                  <span>Đốt phụ đề lời thoại vào video</span>
-                </label>
+                <div class="field-group" style="margin-top:6px">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+                    <label for="export-subtitle-mode">Chế độ Phụ đề Điện ảnh (Tự chạy theo đúng người đang nói)</label>
+                    <button type="button" id="btn-auto-translate-subs" class="btn btn-ghost btn-xs">Dịch Anh tự động</button>
+                  </div>
+                  <select id="export-subtitle-mode" class="input-select input-sm">
+                    <option value="bilingual" selected>Song ngữ Tiếng Việt + Tiếng Anh cùng lúc (Chuẩn Netflix)</option>
+                    <option value="vi_only">Chỉ Tiếng Việt (Tách nhịp theo người nói, tự xuống dòng)</option>
+                    <option value="en_only">Chỉ Tiếng Anh (English Subtitles)</option>
+                    <option value="none">Không đốt phụ đề vào video (Xuất hình sạch)</option>
+                  </select>
+                  <input type="checkbox" id="chk-burn-subtitles" checked hidden />
+                </div>
                 <button type="button" id="btn-merge-movie" class="btn btn-primary full-width">
                   Ghép &amp; Tải File Phim Hoàn Chỉnh
                 </button>
@@ -752,6 +920,6 @@
   <!-- Toast Notification Container -->
   <div class="toast-stack" id="toast-stack" role="status" aria-live="polite"></div>
 
-  <script type="module" src="/app.js?v=14"></script>
+  <script type="module" src="/app.js?v=15"></script>
 </body>
 </html>

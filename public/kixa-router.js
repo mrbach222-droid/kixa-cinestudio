@@ -465,23 +465,43 @@ export function buildKixaPayload({ shot, project, model, resolveHttpsUrl }) {
     : project?.locations?.[0];
 
   const parts = [];
-  if (project?.visualStyle) parts.push(`[Phong cách: ${project.visualStyle}]`);
-  if (activeLoc && (activeLoc.name || activeLoc.atmosphere)) {
-    parts.push(`[Bối cảnh cố định xuyên suốt: ${activeLoc.name}${activeLoc.atmosphere ? ` — ${activeLoc.atmosphere}` : ""}]`);
-  }
-  if (project?.sceneContinuityAnchor) {
-    parts.push(`[Khoá không gian & trục máy: ${project.sceneContinuityAnchor}]`);
-  }
-  if (shot.camera) parts.push(`[Góc máy: ${shot.camera}]`);
-  if (shot.actionPrompt) parts.push(shot.actionPrompt);
-  const cleanAudioBlock = buildCleanAudioPromptBlock(shot, project);
-  if (cleanAudioBlock) parts.push(cleanAudioBlock);
+  const isRawTest = Boolean(shot.rawPromptOnly || project?.rawPromptMode);
 
-  const useCnCinemaFormula = project?.cnPromptMode !== false;
-  const rawAction = String(shot.actionPrompt || "");
-  if (useCnCinemaFormula && !rawAction.includes("恒定曝光") && !rawAction.includes("电影级丝滑")) {
-    const cnTag = (shot.cnCinemaTag || DEFAULT_CN_CONTINUITY_TAG).trim();
-    if (cnTag) parts.push(`[${cnTag}]`);
+  if (isRawTest) {
+    if (shot.camera) parts.push(`[${shot.camera}]`);
+    if (shot.actionPrompt) parts.push(shot.actionPrompt);
+    if (shot.dialogue && shot.enableAudio !== false) parts.push(`Lời thoại: "${shot.dialogue}"`);
+    if (shot.soundCue && shot.enableAudio !== false) parts.push(`Âm thanh: ${shot.soundCue}`);
+  } else {
+    if (project?.visualStyle) parts.push(`[Phong cách: ${project.visualStyle}]`);
+    if (activeLoc && (activeLoc.name || activeLoc.atmosphere)) {
+      parts.push(`[Bối cảnh & sơ đồ không gian cố định: ${activeLoc.name}${activeLoc.atmosphere ? ` — ${activeLoc.atmosphere}` : ""}]`);
+    }
+    if (project?.sceneContinuityAnchor) {
+      parts.push(`[Khoá toạ độ không gian & trục góc quay: ${project.sceneContinuityAnchor}]`);
+    }
+    // Inject text-appearance lock for tagged NPCs/characters that don't have a reference image yet (0đ NPC consistency!)
+    const textLockedChars = (shot.characterTags || [])
+      .map((t) => (project?.characters || []).find((c) => c.tag === t))
+      .filter((c) => c && !c.imageUrl && (c.appearance || c.imagePrompt));
+    if (textLockedChars.length > 0) {
+      parts.push(
+        `[Khoá ngoại hình nhân vật phụ cố định: ${textLockedChars
+          .map((c) => `${c.name} (${c.role ? c.role + ": " : ""}${c.appearance || c.imagePrompt})`)
+          .join("; ")}]`
+      );
+    }
+    if (shot.camera) parts.push(`[Góc máy giữ đúng trục: ${shot.camera}]`);
+    if (shot.actionPrompt) parts.push(shot.actionPrompt);
+    const cleanAudioBlock = buildCleanAudioPromptBlock(shot, project);
+    if (cleanAudioBlock) parts.push(cleanAudioBlock);
+
+    const useCnCinemaFormula = project?.cnPromptMode !== false;
+    const rawAction = String(shot.actionPrompt || "");
+    if (useCnCinemaFormula && !rawAction.includes("恒定曝光") && !rawAction.includes("电影级丝滑")) {
+      const cnTag = (shot.cnCinemaTag || DEFAULT_CN_CONTINUITY_TAG).trim();
+      if (cnTag) parts.push(`[${cnTag}]`);
+    }
   }
 
   const combinedPrompt = normalizeMentionsForModel(parts.join(" "), mentionRefs, model);

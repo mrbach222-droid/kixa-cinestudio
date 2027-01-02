@@ -6,18 +6,19 @@ import {
   findFallbackModel,
   collectShotReferenceAssets,
   buildKixaPayload,
-} from "./kixa-router.js?v=14";
+} from "./kixa-router.js?v=15";
 
 import {
   formatVnd,
   buildSrtSubtitles,
+  getActiveSubtitleCue,
   proxyMediaUrl,
   createStoredZipBlob,
   triggerBlobDownload,
   mergeFilmInBrowser,
   captureVideoLastFrameBlob,
   VoiceRecorderController,
-} from "./film-exporter.js?v=14";
+} from "./film-exporter.js?v=15";
 
 /* ======================== IndexedDB Storage ======================== */
 const DB_NAME = "KixaCineStudioDB";
@@ -250,6 +251,12 @@ const state = {
   productThumb: localStorage.getItem("bach_product_thumb") || "",
   creatorMode: "short_film",
   autoEnhanceStoryboard: localStorage.getItem("bach_auto_enhance") !== "0",
+  bibleCharsCollapsed: false,
+  bibleLocsCollapsed: false,
+  collapsedBibleCardIds: new Set(),
+  expandedShotIds: new Set(),
+  initializedCollapseProjectIds: new Set(),
+  dpRefImageUrl: "",
   serverHasDefaultKey: false,
   kvSyncAvailable: false,
   wallet: { balance: null, concurrency: 10, totalUsed: null },
@@ -525,6 +532,7 @@ async function loadKixaCatalog() {
       catBtn.textContent = `Tra cứu ${state.models.length} Máy chủ KIXA`;
     }
     populateCatalogFilters();
+    populateDirectPromptCatalog();
     renderStoryboard();
   } catch (err) {
     if (badge) badge.textContent = "Chế độ ngoại tuyến (chưa tải được danh mục)";
@@ -741,28 +749,58 @@ function renderBibleTab() {
   const proj = getActiveProject();
   const charGrid = document.getElementById("characters-grid");
   const locGrid = document.getElementById("locations-grid");
+  const charCountEl = document.getElementById("count-bible-chars");
+  const locCountEl = document.getElementById("count-bible-locs");
+  const charIconEl = document.getElementById("icon-bible-chars");
+  const locIconEl = document.getElementById("icon-bible-locs");
+
+  if (charCountEl) charCountEl.textContent = `${proj.characters.length} hồ sơ`;
+  if (locCountEl) locCountEl.textContent = `${proj.locations.length} không gian`;
+  if (charIconEl) charIconEl.innerHTML = state.bibleCharsCollapsed ? "+" : "&minus;";
+  if (locIconEl) locIconEl.innerHTML = state.bibleLocsCollapsed ? "+" : "&minus;";
+  charGrid.classList.toggle("hidden", Boolean(state.bibleCharsCollapsed));
+  locGrid.classList.toggle("hidden", Boolean(state.bibleLocsCollapsed));
 
   if (!proj.characters.length) {
-    charGrid.innerHTML = `<div class="panel-desc">Chưa có nhân vật nào. Bấm "+ Thêm Nhân vật" hoặc dùng AI Sáng tác Tự động để trích xuất nhân vật.</div>`;
+    charGrid.innerHTML = `<div class="panel-desc">Chưa có nhân vật nào. Bấm "+ Thêm NV Chính" hoặc "+ Thêm Nhân vật phụ (NPC)" ở trên.</div>`;
   } else {
     charGrid.innerHTML = proj.characters
-      .map(
-        (c) => `
-      <article class="bible-card" data-char-id="${c.id}">
+      .map((c, idx) => {
+        const isCollapsed = state.collapsedBibleCardIds.has(c.id);
+        const isNpc = Boolean(c.isNpc || /phụ|npc/i.test(c.role || ""));
+        const kindLabel = c.isProduct ? "SẢN PHẨM" : isNpc ? `NPC PHỤ` : idx === 0 ? "NV CHÍNH" : `NHÂN VẬT ${idx + 1}`;
+        return `
+      <article class="bible-card ${isCollapsed ? "collapsed" : ""}" data-char-id="${c.id}">
+        <div class="bible-card-collapse-bar js-toggle-bible-card" data-item-id="${c.id}">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0">
+            <span class="pm-icon">${isCollapsed ? "+" : "&minus;"}</span>
+            <span class="${isNpc ? "npc-role-badge" : "shot-number-badge"}">${kindLabel}</span>
+            <strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(c.name || "Chưa đặt tên")}</strong>
+          </div>
+          <span class="mono" style="font-size:0.75rem;color:${c.imageUrl ? "#7ddc9a" : "var(--text-secondary)"}">${
+            c.imageUrl ? "✓ Đã khoá ảnh" : "Khoá chữ 0đ"
+          }</span>
+        </div>
         <div class="bible-visual">
           ${
             c.imageUrl
               ? `<img src="${escapeAttr(proxyMediaUrl(c.imageUrl))}" alt="${escapeAttr(c.name)}" />`
-              : `<div class="bible-empty-img">${c.status === "rendering" ? "Đang tạo ảnh trên Muse Image..." : "Chưa có ảnh nhân vật gốc"}</div>`
+              : `<div class="bible-empty-img">${
+                  c.status === "rendering"
+                    ? "Đang tạo ảnh trên Muse Image..."
+                    : isNpc
+                    ? "Chưa có ảnh (Có thể để trống khoá ngoại hình bằng chữ 0 đ, hoặc bấm Tạo ảnh 160 đ)"
+                    : "Chưa có ảnh nhân vật gốc"
+                }</div>`
           }
         </div>
         <div class="bible-body">
           <div class="bible-card-top">
-            <input type="text" class="input-text input-sm js-char-field" data-field="name" value="${escapeAttr(c.name)}" placeholder="Tên nhân vật" />
+            <input type="text" class="input-text input-sm js-char-field" data-field="name" value="${escapeAttr(c.name)}" placeholder="Tên nhân vật / NPC" />
             <button type="button" class="btn btn-danger-ghost btn-xs js-del-char" title="Xoá nhân vật">&times;</button>
           </div>
-          <input type="text" class="input-text input-sm js-char-field" data-field="role" value="${escapeAttr(c.role || "")}" placeholder="Vai trò / Độ tuổi" />
-          <textarea class="input-textarea input-sm js-char-field" data-field="imagePrompt" rows="3" placeholder="Mô tả ngoại hình chi tiết để tạo ảnh gốc...">${escapeHtml(c.imagePrompt || c.appearance || "")}</textarea>
+          <input type="text" class="input-text input-sm js-char-field" data-field="role" value="${escapeAttr(c.role || "")}" placeholder="Vai trò (VD: Nhân vật phụ NPC - Cô bán trà đá)" />
+          <textarea class="input-textarea input-sm js-char-field" data-field="imagePrompt" rows="3" placeholder="Mô tả cố định gương mặt, độ tuổi, trang phục (giữ đồng nhất xuyên suốt các cảnh)...">${escapeHtml(c.imagePrompt || c.appearance || "")}</textarea>
           <div class="bible-actions">
             <button type="button" class="btn btn-primary btn-xs js-gen-char-img" ${c.status === "rendering" ? "disabled" : ""}>
               ${c.status === "rendering" ? "Đang dựng..." : "Tạo ảnh AI (160 đ)"}
@@ -773,24 +811,36 @@ function renderBibleTab() {
             </label>
           </div>
         </div>
+        </div>
       </article>
-    `
-      )
+    `;
+      })
       .join("");
   }
 
   if (!proj.locations.length) {
-    locGrid.innerHTML = `<div class="panel-desc">Chưa có bối cảnh nào. Bấm "+ Thêm Bối cảnh" để cố định không gian quay.</div>`;
+    locGrid.innerHTML = `<div class="panel-desc">Chưa có bối cảnh nào. Bấm "+ Thêm Bối cảnh khác" để thêm không gian quay nối tiếp.</div>`;
   } else {
     locGrid.innerHTML = proj.locations
-      .map(
-        (l) => `
-      <article class="bible-card" data-loc-id="${l.id}">
+      .map((l, idx) => {
+        const isCollapsed = state.collapsedBibleCardIds.has(l.id);
+        return `
+      <article class="bible-card ${isCollapsed ? "collapsed" : ""}" data-loc-id="${l.id}">
+        <div class="bible-card-collapse-bar js-toggle-bible-card" data-item-id="${l.id}">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0">
+            <span class="pm-icon">${isCollapsed ? "+" : "&minus;"}</span>
+            <span class="shot-number-badge">BỐI CẢNH ${idx + 1}</span>
+            <strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(l.name || "Không gian quay")}</strong>
+          </div>
+          <span class="mono" style="font-size:0.75rem;color:${l.imageUrl ? "#7ddc9a" : "var(--text-secondary)"}">${
+            l.imageUrl ? "✓ Đã có ảnh 8K" : "Chưa có ảnh"
+          }</span>
+        </div>
         <div class="bible-visual">
           ${
             l.imageUrl
               ? `<img src="${escapeAttr(proxyMediaUrl(l.imageUrl))}" alt="${escapeAttr(l.name)}" />`
-              : `<div class="bible-empty-img">${l.status === "rendering" ? "Đang tạo ảnh bối cảnh..." : "Chưa có ảnh bối cảnh"}</div>`
+              : `<div class="bible-empty-img">${l.status === "rendering" ? "Đang tạo ảnh bối cảnh 8K..." : "Chưa có ảnh bối cảnh"}</div>`
           }
         </div>
         <div class="bible-body">
@@ -798,7 +848,7 @@ function renderBibleTab() {
             <input type="text" class="input-text input-sm js-loc-field" data-field="name" value="${escapeAttr(l.name)}" placeholder="Tên bối cảnh" />
             <button type="button" class="btn btn-danger-ghost btn-xs js-del-loc" title="Xoá bối cảnh">&times;</button>
           </div>
-          <textarea class="input-textarea input-sm js-loc-field" data-field="imagePrompt" rows="3" placeholder="Mô tả ánh sáng, không gian bối cảnh...">${escapeHtml(l.imagePrompt || l.atmosphere || "")}</textarea>
+          <textarea class="input-textarea input-sm js-loc-field" data-field="imagePrompt" rows="3" placeholder="Mô tả sơ đồ không gian cố định (cửa bên trái/phải, bàn ghế, hướng đường, ánh sáng EV0)...">${escapeHtml(l.imagePrompt || l.atmosphere || "")}</textarea>
           <div class="bible-actions">
             <button type="button" class="btn btn-primary btn-xs js-gen-loc-img" ${l.status === "rendering" ? "disabled" : ""}>
               ${l.status === "rendering" ? "Đang dựng..." : "Tạo ảnh AI (160 đ)"}
@@ -810,8 +860,8 @@ function renderBibleTab() {
           </div>
         </div>
       </article>
-    `
-      )
+    `;
+      })
       .join("");
   }
 }
@@ -842,7 +892,27 @@ function renderStoryboard() {
     summaryEl.textContent = `Tổng ${proj.shots.length} cảnh (${totalDur} giây) · Dự kiến toàn phim ~${formatVnd(totalEstimated)} (ưu tiên Muse 70đ có tiếng · bấm "Báo giá chính xác toàn phim" trước khi chạy).`;
   }
 
-  container.innerHTML = (proj.shots || [])
+  // Ensure at least Shot 1 is open initially when a project hasn't initialized expandedShotIds
+  const shotList = proj.shots || [];
+  if (shotList.length > 0 && !state.initializedCollapseProjectIds.has(proj.id)) {
+    state.initializedCollapseProjectIds.add(proj.id);
+    state.expandedShotIds.add(shotList[0].id);
+  }
+
+  const pillsEl = document.getElementById("storyboard-shot-pills");
+  if (pillsEl) {
+    pillsEl.innerHTML = shotList
+      .map((sh, i) => {
+        const isOpen = state.expandedShotIds.has(sh.id);
+        const isReady = Boolean(sh.videoUrl);
+        return `<button type="button" class="shot-jump-pill js-jump-shot-pill ${isOpen ? "open" : ""} ${
+          isReady ? "ready" : ""
+        }" data-shot-id="${sh.id}">${isOpen ? "−" : "+"} Cảnh ${i + 1}${isReady ? " ✓" : ""}</button>`;
+      })
+      .join("");
+  }
+
+  container.innerHTML = shotList
     .map((shot, idx) => {
       const refs = collectShotReferenceAssets(shot, proj);
       const modelObj = state.models.find((m) => m.id === shot.modelId);
@@ -857,9 +927,30 @@ function renderStoryboard() {
       };
 
       const posterImg = shot.startFrameUrl || refs[0]?.url || "";
+      const isExpanded = state.expandedShotIds.has(shot.id);
+      const pmSign = isExpanded ? "&minus;" : "+";
 
       return `
-      <article class="shot-card" data-shot-id="${shot.id}">
+      <article class="shot-card shot-v15 ${isExpanded ? "" : "collapsed"}" id="shot-card-${shot.id}" data-shot-id="${shot.id}">
+        <div class="shot-accordion-bar js-toggle-shot-collapse">
+          <div class="shot-accordion-left">
+            <span class="pm-icon js-shot-pm-icon">${pmSign}</span>
+            <span class="shot-number-badge">CẢNH ${String(idx + 1).padStart(2, "0")}</span>
+            <span class="shot-accordion-title">${escapeHtml(shot.title || `Cảnh ${idx + 1}`)}</span>
+            <span class="shot-status-chip ${shot.status || "idle"}" style="position:static">${
+              statusLabels[shot.status || "idle"] || shot.status
+            }</span>
+          </div>
+          <div class="shot-accordion-right">
+            <span class="mono" style="font-size:0.78rem;color:var(--accent-gold)">${shot.duration || 5}s · ~${formatVnd(
+              shot.estimatedCost || localEst
+            )}</span>
+            <button type="button" class="btn btn-primary btn-xs js-render-shot" ${
+              shot.status === "queued" || shot.status === "processing" ? "disabled" : ""
+            }>${shot.videoUrl ? "Render lại" : "Render"}</button>
+          </div>
+        </div>
+        <div class="shot-collapsible-grid">
         <div class="shot-preview-col">
           <div class="shot-viewport ${isPortrait ? "portrait" : ""}">
             ${
@@ -988,7 +1079,7 @@ function renderStoryboard() {
             ${proj.characters
               .map((c) => {
                 const active = (shot.characterTags || []).includes(c.tag);
-                return `<button type="button" class="tag-chip js-toggle-char-tag ${active ? "selected" : ""}" data-tag="${escapeAttr(c.tag)}">${active ? "✓ " : "+ "}NV: ${escapeHtml(c.name)}</button>`;
+                const pfx = c.isProduct ? "SP" : (c.isNpc || /phụ|npc/i.test(c.role || "")) ? "NPC" : "NV"; return `<button type="button" class="tag-chip js-toggle-char-tag ${active ? "selected" : ""}" data-tag="${escapeAttr(c.tag)}">${active ? "✓ " : "+ "}${pfx}: ${escapeHtml(c.name)}</button>`;
               })
               .join("")}
             ${proj.locations
@@ -1023,10 +1114,14 @@ function renderStoryboard() {
 
           <div class="form-grid">
             <div class="field-group">
-              <label>Lời thoại / Phụ đề cảnh này</label>
-              <input type="text" class="input-text input-sm js-shot-field" data-field="dialogue" value="${escapeAttr(shot.dialogue || "")}" placeholder="Nhập lời thoại nhân vật (nếu có)..." />
+              <label>Lời thoại Tiếng Việt (Ngăn cách từng lượt nói bằng dấu | )</label>
+              <input type="text" class="input-text input-sm js-shot-field" data-field="dialogue" value="${escapeAttr(shot.dialogue || "")}" placeholder="VD: Bà chủ: Tiền phòng đâu? | Bách: Cho cháu khất vài hôm..." />
             </div>
             <div class="field-group">
+              <label>Phụ đề Tiếng Anh Song ngữ (Khớp từng lượt nói bằng dấu | )</label>
+              <input type="text" class="input-text input-sm js-shot-field" data-field="dialogueEn" value="${escapeAttr(shot.dialogueEn || "")}" placeholder="Tự động dịch khi xuất Song ngữ (hoặc tự gõ English)..." />
+            </div>
+            <div class="field-group full-width">
               <label>Nhạc nền BGM (Đồng nhất xuyên suốt)</label>
               <input type="text" class="input-text input-sm js-shot-field" data-field="soundCue" value="${escapeAttr(shot.soundCue || "")}" placeholder="VD: Nhạc nền Piano & Strings 72 BPM xuyên suốt..." />
             </div>
@@ -1098,9 +1193,7 @@ function renderCinemaTab() {
     player.src = targetSrc;
   }
 
-  const showSubs = document.getElementById("chk-show-subtitles").checked;
-  document.getElementById("cinema-subtitle-overlay").textContent =
-    showSubs && currentShot.dialogue ? currentShot.dialogue : "";
+  updateLiveCinemaSubtitleOverlay();
   indicator.textContent = `Cảnh ${state.cinemaCurrentIndex + 1} / ${readyShots.length}`;
 
   strip.innerHTML = readyShots
@@ -1206,6 +1299,7 @@ async function runAiScriptBreakdown() {
         audioUrl: "",
         actionPrompt: s.actionPrompt || "",
         dialogue: s.dialogue || "",
+        dialogueEn: s.dialogueEn || "",
         soundCue: s.soundCue || "",
         estimatedCost: null,
         generationId: null,
@@ -1282,6 +1376,8 @@ async function runAutoEmotionalFilm() {
     proj.bgmTheme = bd.bgmTheme || proj.bgmTheme || "";
     proj.sceneContinuityAnchor = bd.sceneContinuityAnchor || "";
     proj.cnPromptMode = true;
+    state.initializedCollapseProjectIds.delete(proj.id);
+    state.expandedShotIds.clear();
     proj.pendingEpisodeHint = "";
     if (proj.series && proj.series.currentEp) {
       const ep = proj.series.episodes.find((e) => e.no === proj.series.currentEp);
@@ -1370,6 +1466,7 @@ async function runAutoEmotionalFilm() {
         actionPrompt: s.actionPrompt || "",
         cnCinemaTag: s.cnCinemaTag || "",
         dialogue: s.dialogue || "",
+        dialogueEn: s.dialogueEn || "",
         soundCue: s.soundCue || "",
         estimatedCost: null,
         generationId: null,
@@ -2052,8 +2149,10 @@ function bindEvents() {
     const btn = e.target.closest(".js-import-order-shot");
     if (!btn) return;
     const proj = getActiveProject();
+    const newShotId = uid("shot");
+    state.expandedShotIds.add(newShotId);
     proj.shots.push({
-      id: uid("shot"),
+      id: newShotId,
       title: `Cảnh nhập từ KIXA (${proj.shots.length + 1})`,
       workflowMode: "multi_ref",
       modelId: btn.dataset.model || "seedance-2-6-sv1",
@@ -2082,7 +2181,197 @@ function bindEvents() {
     showToast("Đã thêm video từ lịch sử KIXA vào dự án hiện tại!", "success");
   });
 
-  // Tab 2: Character & World Bible events
+  // Direct Prompt & Model Test Lab events
+  document.getElementById("dp-family-select")?.addEventListener("change", () => {
+    const val = document.getElementById("dp-family-select").value;
+    document.querySelectorAll(".dp-family-chip").forEach((c) => c.classList.toggle("active", c.dataset.fam === val));
+    refreshDirectPromptServerList();
+  });
+  document.getElementById("dp-quick-family-chips")?.addEventListener("click", (e) => {
+    const chip = e.target.closest(".dp-family-chip");
+    if (!chip) return;
+    const famSel = document.getElementById("dp-family-select");
+    if (famSel) {
+      famSel.value = chip.dataset.fam || "";
+      document.querySelectorAll(".dp-family-chip").forEach((c) => c.classList.toggle("active", c === chip));
+      refreshDirectPromptServerList();
+    }
+  });
+  ["dp-sort-select", "dp-search-input"].forEach((id) => {
+    document.getElementById(id)?.addEventListener("input", refreshDirectPromptServerList);
+    document.getElementById(id)?.addEventListener("change", refreshDirectPromptServerList);
+  });
+  ["dp-model-select", "dp-duration", "dp-quality", "dp-parse-mode", "dp-raw-prompt"].forEach((id) => {
+    document.getElementById(id)?.addEventListener("input", updateDirectPromptLivePrice);
+    document.getElementById(id)?.addEventListener("change", updateDirectPromptLivePrice);
+  });
+  document.getElementById("input-dp-ref-file")?.addEventListener("change", async (e) => {
+    const inp = e.target;
+    const file = inp.files?.[0];
+    if (!file) return;
+    if (!hasEffectiveApiKey()) {
+      inp.value = "";
+      openModal("modal-wallet");
+      return;
+    }
+    const st = document.getElementById("dp-ref-status");
+    if (st) st.textContent = "Đang tải ảnh mẫu lên KIXA...";
+    try {
+      state.dpRefImageUrl = await uploadBlobToKixa(file, file.name || "test_ref.jpg");
+      if (st) {
+        st.textContent = "✓ Đã gắn Ảnh mẫu Test";
+        st.style.color = "#7ddc9a";
+      }
+      document.getElementById("btn-clear-dp-ref")?.classList.remove("hidden");
+      refreshDirectPromptServerList();
+    } catch (err) {
+      if (st) st.textContent = "Lỗi tải ảnh mẫu";
+      showToast(err.message, "error");
+    } finally {
+      inp.value = "";
+    }
+  });
+  document.getElementById("btn-clear-dp-ref")?.addEventListener("click", () => {
+    state.dpRefImageUrl = "";
+    document.getElementById("btn-clear-dp-ref")?.classList.add("hidden");
+    const st = document.getElementById("dp-ref-status");
+    if (st) {
+      st.textContent = "Không đính kèm ảnh = Chạy Text-to-Video thuần";
+      st.style.color = "";
+    }
+    refreshDirectPromptServerList();
+  });
+  document.getElementById("btn-dp-estimate")?.addEventListener("click", async () => {
+    if (!hasEffectiveApiKey()) {
+      openModal("modal-wallet");
+      return;
+    }
+    const modelId = document.getElementById("dp-model-select")?.value;
+    const model = (state.models || []).find((m) => m.id === modelId);
+    if (!model) return;
+    const dur = Number(document.getElementById("dp-duration")?.value) || 5;
+    const qual = document.getElementById("dp-quality")?.value || "720p";
+    const aspect = document.getElementById("dp-aspect")?.value || "9:16";
+    const promptTxt = (document.getElementById("dp-raw-prompt")?.value || "Test video prompt").trim();
+    const cap = analyzeModelCapabilities(model);
+    const wfMode = state.dpRefImageUrl ? (cap.supportsMultiRef ? "multi_ref" : "i2v") : "t2v";
+    try {
+      const payload = buildKixaPayload({
+        shot: {
+          workflowMode: wfMode,
+          duration: dur,
+          quality: qual,
+          aspectRatio: aspect,
+          enableAudio: true,
+          actionPrompt: promptTxt,
+          rawPromptOnly: true,
+          startFrameUrl: state.dpRefImageUrl || "",
+          characterTags: [],
+        },
+        project: { aspectRatio: aspect, rawPromptMode: true, characters: [], locations: [] },
+        model,
+        resolveHttpsUrl: (u) => u,
+      });
+      const est = await apiFetch("/api/kixa/estimate", { method: "POST", body: JSON.stringify(payload) });
+      const box = document.getElementById("dp-live-price-box");
+      if (box && est?.cost !== undefined) {
+        box.textContent = `Báo giá chính xác từ KIXA (${model.id}): ${formatVnd(est.cost)} / cảnh`;
+      }
+      showToast(`Giá chính xác máy chủ ${model.id}: ${formatVnd(est.cost)}`, "success");
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  });
+  document.getElementById("btn-dp-to-storyboard")?.addEventListener("click", () =>
+    buildProjectFromDirectPrompt({ autoRenderNow: false })
+  );
+  document.getElementById("btn-dp-render-now")?.addEventListener("click", () =>
+    buildProjectFromDirectPrompt({ autoRenderNow: true })
+  );
+
+  // Tab 2: Character, NPC & World Bible +/- Accordions & Add NPC / Location events
+  document.getElementById("btn-toggle-bible-chars")?.addEventListener("click", () => {
+    state.bibleCharsCollapsed = !state.bibleCharsCollapsed;
+    renderBibleTab();
+  });
+  document.getElementById("btn-toggle-bible-locs")?.addEventListener("click", () => {
+    state.bibleLocsCollapsed = !state.bibleLocsCollapsed;
+    renderBibleTab();
+  });
+  document.getElementById("pane-bible")?.addEventListener("click", (e) => {
+    const bar = e.target.closest(".js-toggle-bible-card");
+    if (!bar) return;
+    const id = bar.dataset.itemId;
+    if (!id) return;
+    if (state.collapsedBibleCardIds.has(id)) state.collapsedBibleCardIds.delete(id);
+    else state.collapsedBibleCardIds.add(id);
+    renderBibleTab();
+  });
+  document.getElementById("btn-add-npc")?.addEventListener("click", () => {
+    const proj = getActiveProject();
+    state.bibleCharsCollapsed = false;
+    proj.characters.push({
+      id: uid("char"),
+      tag: `npc_${Date.now().toString(36)}`,
+      isNpc: true,
+      name: `Nhân vật phụ ${proj.characters.length}`,
+      role: "Nhân vật phụ (NPC)",
+      appearance: "",
+      imagePrompt: "",
+      imageUrl: "",
+      status: "idle",
+    });
+    scheduleSave(false);
+    renderAll();
+    showToast("Đã thêm hồ sơ Nhân vật phụ (NPC)! Gắn vào cảnh nào ở Storyboard là tự khoá ngoại hình.", "success");
+  });
+  document.getElementById("btn-add-npc-template")?.addEventListener("click", () => {
+    const key = document.getElementById("npc-quick-template")?.value;
+    const tpl = NPC_TEMPLATES[key];
+    if (!tpl) {
+      showToast("Hãy chọn 1 mẫu NPC trong ô bên trái trước.", "info");
+      return;
+    }
+    const proj = getActiveProject();
+    state.bibleCharsCollapsed = false;
+    proj.characters.push({
+      id: uid("char"),
+      tag: `npc_${Date.now().toString(36)}`,
+      isNpc: true,
+      name: tpl.name,
+      role: tpl.role,
+      appearance: tpl.appearance,
+      imagePrompt: tpl.appearance,
+      imageUrl: "",
+      status: "idle",
+    });
+    scheduleSave(true);
+    renderAll();
+    showToast(`Đã thêm NPC "${tpl.name}"!`, "success");
+  });
+  document.getElementById("btn-add-loc-template")?.addEventListener("click", () => {
+    const key = document.getElementById("loc-quick-template")?.value;
+    const tpl = LOCATION_TEMPLATES[key];
+    if (!tpl) {
+      showToast("Hãy chọn 1 mẫu bối cảnh nối tiếp trong ô bên trái trước.", "info");
+      return;
+    }
+    const proj = getActiveProject();
+    state.bibleLocsCollapsed = false;
+    proj.locations.push({
+      id: uid("loc"),
+      tag: `loc_${Date.now().toString(36)}`,
+      name: tpl.name,
+      atmosphere: tpl.atmosphere,
+      imagePrompt: tpl.atmosphere,
+      imageUrl: "",
+      status: "idle",
+    });
+    scheduleSave(true);
+    renderAll();
+    showToast(`Đã thêm bối cảnh "${tpl.name}"!`, "success");
+  });
+
   document.getElementById("btn-add-character").addEventListener("click", () => {
     const proj = getActiveProject();
     proj.characters.push({
@@ -2562,7 +2851,49 @@ function bindEvents() {
     }
   });
 
+  document.getElementById("btn-expand-all-shots")?.addEventListener("click", () => {
+    const proj = getActiveProject();
+    (proj.shots || []).forEach((sh) => state.expandedShotIds.add(sh.id));
+    renderStoryboard();
+  });
+  document.getElementById("btn-collapse-all-shots")?.addEventListener("click", () => {
+    state.expandedShotIds.clear();
+    renderStoryboard();
+  });
+  document.getElementById("storyboard-shot-pills")?.addEventListener("click", (e) => {
+    const pill = e.target.closest(".js-jump-shot-pill");
+    if (!pill) return;
+    const shotId = pill.dataset.shotId;
+    if (!shotId) return;
+    if (state.expandedShotIds.has(shotId)) {
+      state.expandedShotIds.delete(shotId);
+    } else {
+      state.expandedShotIds.add(shotId);
+    }
+    renderStoryboard();
+    if (state.expandedShotIds.has(shotId)) {
+      document.getElementById(`shot-card-${shotId}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  });
+
   shotsContainer.addEventListener("click", async (e) => {
+    if (e.target.closest(".js-toggle-shot-collapse") && !e.target.closest(".js-render-shot")) {
+      const card = e.target.closest("[data-shot-id]");
+      if (!card) return;
+      const shotId = card.dataset.shotId;
+      const nowOpen = !state.expandedShotIds.has(shotId);
+      if (nowOpen) state.expandedShotIds.add(shotId);
+      else state.expandedShotIds.delete(shotId);
+      card.classList.toggle("collapsed", !nowOpen);
+      const pm = card.querySelector(".js-shot-pm-icon");
+      if (pm) pm.innerHTML = nowOpen ? "&minus;" : "+";
+      const pill = document.querySelector(`.js-jump-shot-pill[data-shot-id="${shotId}"]`);
+      if (pill) {
+        pill.classList.toggle("open", nowOpen);
+        pill.textContent = pill.textContent.replace(/^[+−-]/, nowOpen ? "−" : "+");
+      }
+      return;
+    }
     const card = e.target.closest("[data-shot-id]");
     if (!card) return;
     const proj = getActiveProject();
@@ -2817,6 +3148,17 @@ function bindEvents() {
   // Tab 4: Cinema Continuous Playback & Exports
   const player = document.getElementById("cinema-player");
 
+  player.addEventListener("timeupdate", updateLiveCinemaSubtitleOverlay);
+  player.addEventListener("loadedmetadata", updateLiveCinemaSubtitleOverlay);
+  document.getElementById("export-subtitle-mode")?.addEventListener("change", updateLiveCinemaSubtitleOverlay);
+  document.getElementById("btn-auto-translate-subs")?.addEventListener("click", async () => {
+    if (!hasEffectiveApiKey()) {
+      openModal("modal-wallet");
+      return;
+    }
+    await ensureProjectEnglishSubtitles(getActiveProject(), { force: true, silent: false });
+  });
+
   player.addEventListener("ended", () => {
     if (!state.cinemaPlayingAll) return;
     const readyShots = (getActiveProject().shots || []).filter((s) => Boolean(s.videoUrl));
@@ -2867,11 +3209,18 @@ function bindEvents() {
     btn.disabled = true;
     wrap.classList.remove("hidden");
     try {
+      const subMode = document.getElementById("export-subtitle-mode")?.value || "bilingual";
+      if ((subMode === "bilingual" || subMode === "en_only") && hasEffectiveApiKey()) {
+        bar.style.width = "4%";
+        txt.textContent = "Đang chuẩn bị & đồng bộ phụ đề Song ngữ Việt – Anh...";
+        await ensureProjectEnglishSubtitles(proj, { force: false, silent: true });
+      }
       const { blob, extension } = await mergeFilmInBrowser({
         shots: proj.shots,
         project: proj,
         targetShortEdge: Number(document.getElementById("export-resolution").value) || 1080,
-        burnSubtitles: document.getElementById("chk-burn-subtitles").checked,
+        burnSubtitles: subMode !== "none",
+        subtitleMode: subMode,
         masterClarity: document.getElementById("chk-master-clarity")?.checked !== false,
         apiKey: state.apiKey,
         onProgress: (pct, caption) => {
@@ -2890,9 +3239,13 @@ function bindEvents() {
     }
   });
 
-  document.getElementById("btn-download-srt").addEventListener("click", () => {
+  document.getElementById("btn-download-srt").addEventListener("click", async () => {
     const proj = getActiveProject();
-    const srt = buildSrtSubtitles(proj.shots || []);
+    const subMode = document.getElementById("export-subtitle-mode")?.value || "bilingual";
+    if ((subMode === "bilingual" || subMode === "en_only") && hasEffectiveApiKey()) {
+      await ensureProjectEnglishSubtitles(proj, { force: false, silent: true });
+    }
+    const srt = buildSrtSubtitles(proj.shots || [], subMode === "none" ? "bilingual" : subMode);
     if (!srt.trim()) {
       showToast("Chưa có cảnh nào có lời thoại để xuất file phụ đề .SRT.", "info");
       return;
@@ -3174,9 +3527,14 @@ function renderCreatorModeBar() {
   const shortPanel = document.querySelector(".auto-composer-panel");
   const prodPanel = document.getElementById("product-ad-panel");
   const seriesPanel = document.getElementById("series-panel");
+  const dpPanel = document.getElementById("direct-prompt-panel");
   shortPanel?.classList.toggle("hidden", mode !== "short_film");
   prodPanel?.classList.toggle("hidden", mode !== "product_ad");
   seriesPanel?.classList.toggle("hidden", mode !== "series");
+  dpPanel?.classList.toggle("hidden", mode !== "direct_prompt");
+  if (mode === "direct_prompt") {
+    populateDirectPromptCatalog();
+  }
 }
 
 function renderProductUploadBar() {
@@ -3262,6 +3620,8 @@ async function runProductCommercial() {
     }
 
     proj.projectKind = "product_ad";
+    state.initializedCollapseProjectIds.delete(proj.id);
+    state.expandedShotIds.clear();
     proj.title = bd.title || (productName ? `TVC Highlight · ${productName}` : "TVC Quảng Cáo Sản Phẩm");
     proj.aspectRatio = aspectRatio;
     proj.visualStyle = res.visualStyle || DEFAULT_4K_VISUAL_STYLE;
@@ -3320,6 +3680,7 @@ async function runProductCommercial() {
       actionPrompt: sh.actionPrompt || "",
       cnCinemaTag: sh.cnCinemaTag || "",
       dialogue: audioMode === "bgm_only" ? "" : (sh.dialogue || ""),
+      dialogueEn: audioMode === "bgm_only" ? "" : (sh.dialogueEn || ""),
       soundCue: sh.soundCue || proj.bgmTheme || "",
       estimatedCost: null,
       generationId: null,
@@ -3484,6 +3845,8 @@ async function enhanceSingleShotPrompt(shot, proj, { force = false, silent = fal
           projectKind: proj.projectKind || "short_film",
           characterDetails,
           locationInfo,
+          sceneContinuityAnchor: proj.sceneContinuityAnchor || "",
+          prevShotCamera: prevShot?.camera || "",
           prevShotSummary: prevShot
             ? `${prevShot.title || ""}: ${(prevShot.bridgeToNext || prevShot.actionPrompt || "").slice(0, 220)}`
             : "",
@@ -3545,6 +3908,490 @@ async function autoEnhanceAllStoryboardPrompts(proj, { force = false, notify = f
   updateAutoEnhanceHeaderStatus(proj);
   if (notify) {
     showToast(`Đã tự động AI trau chuốt Prompt cuốn hút cho toàn bộ ${targets.length} cảnh!`, "success");
+  }
+}
+
+
+/* ===== V15: MẪU NPC PHỤ, BỐI CẢNH NỐI TIẾP, PHỤ ĐỀ SONG NGỮ & PHÒNG TEST PROMPT MỌI MODEL ===== */
+const NPC_TEMPLATES = {
+  landlady: {
+    name: "Bà chủ trọ",
+    role: "Nhân vật phụ (NPC) · Bà chủ nhà nghiêm khắc",
+    appearance: "Phụ nữ Việt Nam 55 tuổi, tóc đen điểm bạc búi gọn sau gáy, mặc áo sơ mi hoa nâu sẫm bình dân, nét mặt sắc sảo đời thường",
+  },
+  tea_vendor: {
+    name: "Cô bán trà đá",
+    role: "Nhân vật phụ (NPC) · Chủ quán nước đầu ngõ",
+    appearance: "Phụ nữ Việt Nam 48 tuổi phúc hậu, mặc áo bà ba / áo thun giản dị khoác tạp dề caro, nụ cười thân thiện",
+  },
+  best_friend: {
+    name: "Nam (Bạn thân)",
+    role: "Nhân vật phụ (NPC) · Bạn đồng hành",
+    appearance: "Thanh niên Việt Nam 24 tuổi năng động, tóc ngắn gọn gàng, mặc áo thun xám phối sơ mi khoác ngoài",
+  },
+  rich_villain: {
+    name: "Thiếu gia Khải",
+    role: "Nhân vật phụ (NPC) · Kẻ kiêu ngạo đối đầu",
+    appearance: "Nam thanh niên 27 tuổi bảnh bao kiêu kỳ, mặc vest đen sang trọng đeo đồng hồ kim loại sáng, ánh mắt sắc lạnh",
+  },
+  elder_parent: {
+    name: "Người Cha quê",
+    role: "Nhân vật phụ (NPC) · Người thân tần tảo",
+    appearance: "Người đàn ông Việt Nam 60 tuổi khắc khổ hiền từ, da rám nắng, mặc áo sơ mi nâu bạc màu giản dị",
+  },
+  ceo_mentor: {
+    name: "Chủ tịch Lâm",
+    role: "Nhân vật phụ (NPC) · Quý nhân / Tổng tài",
+    appearance: "Quý ông 45 tuổi phong thái điềm đạm quyền lực, tóc chải gọn, mặc áo măng tô / suit xám than lịch lãm",
+  },
+};
+
+const LOCATION_TEMPLATES = {
+  alley_corridor: {
+    name: "Hành lang & Con ngõ trước cửa",
+    atmosphere: "Con ngõ nhỏ Việt Nam sạch sẽ sáng rõ nối ngay phía ngoài cánh cửa gỗ (cánh cửa nằm cố định bên trái sau lưng khi nhân vật bước từ trái sang phải), tường gạch vàng nhạt, ánh sáng ban ngày cân bằng EV0, giữ trục máy ngang ổn định",
+  },
+  street_tea_stall: {
+    name: "Quán trà đá vỉa hè đầu ngõ",
+    atmosphere: "Quán trà đá bình dân dưới gốc cây đầu ngõ: bàn nhựa thấp ở trung tâm, ghế nhựa xanh đặt cố định hai bên trái-phải, phích nước, lọ kẹo lạc và chiếc điếu cày tre dựng cạnh chân bàn phải; ánh sáng tự nhiên sáng rõ đồng đều EV0",
+  },
+  boarding_room: {
+    name: "Phòng trọ bình dân",
+    atmosphere: "Căn phòng trọ nhỏ gọn gàng: cửa gỗ ra vào nằm CỐ ĐỊNH ở mép PHẢI khung hình, cửa sổ rèm sáng ở giữa hậu cảnh, bàn nhỏ đặt ấm siêu tốc và quạt cây ở góc trái; phơi sáng cân bằng EV0 rõ nét",
+  },
+  modern_office: {
+    name: "Văn phòng công ty hiện đại",
+    atmosphere: "Không gian văn phòng kính hiện đại 4K: bàn làm việc dài theo trục trái-phải, cửa kính phía phải, đèn trần ánh sáng trắng trung tính 5200K phơi sáng hằng định EV0 sắc nét",
+  },
+  city_walkway: {
+    name: "Vỉa hè hàng cây thành phố",
+    atmosphere: "Vỉa hè lát đá rộng rãi dưới hàng cây xanh chạy dọc từ trái sang phải khung hình, kiến trúc phố xá hậu cảnh sắc nét T2.8, ánh sáng ban ngày cân bằng trong trẻo EV0",
+  },
+};
+
+function updateLiveCinemaSubtitleOverlay() {
+  const overlay = document.getElementById("cinema-subtitle-overlay");
+  const player = document.getElementById("cinema-player");
+  const showSubs = document.getElementById("chk-show-subtitles")?.checked;
+  if (!overlay || !player) return;
+  if (!showSubs) {
+    overlay.innerHTML = "";
+    return;
+  }
+  const proj = getActiveProject();
+  const readyShots = (proj.shots || []).filter((s) => Boolean(s.videoUrl));
+  const currentShot = readyShots[state.cinemaCurrentIndex];
+  if (!currentShot || (!currentShot.dialogue && !currentShot.dialogueEn)) {
+    overlay.innerHTML = "";
+    return;
+  }
+  const subMode = document.getElementById("export-subtitle-mode")?.value || "bilingual";
+  const dur = Number.isFinite(player.duration) && player.duration > 0 ? player.duration : Number(currentShot.duration) || 6;
+  const cue = getActiveSubtitleCue(currentShot, player.currentTime || 0, dur);
+  if (!cue || subMode === "none") {
+    overlay.innerHTML = "";
+    return;
+  }
+  const parts = [];
+  if (subMode !== "en_only" && cue.vi) {
+    const label = cue.speaker ? `${cue.speaker}: ` : "";
+    parts.push(`<div class="cinema-sub-vi">${escapeHtml(label + cue.vi)}</div>`);
+  }
+  if ((subMode === "bilingual" || subMode === "en_only") && cue.en) {
+    parts.push(`<div class="cinema-sub-en">${escapeHtml(cue.en)}</div>`);
+  }
+  overlay.innerHTML = parts.join("");
+}
+
+async function ensureProjectEnglishSubtitles(proj, { force = false, silent = false } = {}) {
+  if (!proj || !hasEffectiveApiKey()) return;
+  const targets = (proj.shots || []).filter(
+    (sh) => sh.dialogue && sh.dialogue.trim() && (force || !sh.dialogueEn || !sh.dialogueEn.trim())
+  );
+  if (!targets.length) {
+    if (!silent) showToast("Tất cả các cảnh có thoại đều đã có phụ đề Tiếng Anh!", "info");
+    return;
+  }
+  if (!silent) showToast(`Đang dịch phụ đề Song ngữ Việt – Anh cho ${targets.length} cảnh...`, "info");
+  try {
+    const res = await apiFetch("/api/ai/translate-subtitles", {
+      method: "POST",
+      body: JSON.stringify({
+        items: targets.map((sh) => ({ id: sh.id, dialogue: sh.dialogue })),
+        llmModel: document.getElementById("ai-llm-model")?.value || "z-ai/glm-5.3-flash",
+      }),
+    });
+    const map = res?.translations || {};
+    let updated = 0;
+    for (const sh of targets) {
+      if (map[sh.id]) {
+        sh.dialogueEn = String(map[sh.id]).trim();
+        updated += 1;
+      }
+    }
+    if (updated > 0) {
+      scheduleSave(true);
+      renderStoryboard();
+      updateLiveCinemaSubtitleOverlay();
+      if (!silent) showToast(`Đã tạo phụ đề Song ngữ Việt – Anh cho ${updated} cảnh!`, "success");
+    }
+  } catch (err) {
+    if (!silent) showToast(err.message || "Lỗi dịch phụ đề tiếng Anh", "error");
+  }
+}
+
+/* ===== PHÒNG TEST DÁN PROMPT ĐẦY ĐỦ & CHỌN MỌI MODEL / MÁY CHỦ KIXA ===== */
+function getVideoModelsOnly() {
+  return (state.models || []).filter((m) => !analyzeModelCapabilities(m).isImage && m.output !== "text");
+}
+
+function populateDirectPromptCatalog() {
+  const famSel = document.getElementById("dp-family-select");
+  const chipsEl = document.getElementById("dp-quick-family-chips");
+  if (!famSel) return;
+
+  const videoModels = getVideoModelsOnly();
+  if (!videoModels.length) return;
+
+  const prevFam = famSel.value;
+  const byFamily = new Map();
+  for (const m of videoModels) {
+    const fKey = m.family || "other";
+    if (!byFamily.has(fKey)) {
+      const famMeta = (state.families || []).find((f) => f.id === fKey);
+      byFamily.set(fKey, {
+        id: fKey,
+        name: famMeta?.name || fKey.toUpperCase(),
+        count: 0,
+        minPrice: Infinity,
+      });
+    }
+    const entry = byFamily.get(fKey);
+    entry.count += 1;
+    if (Number(m.price_from) > 0 && Number(m.price_from) < entry.minPrice) {
+      entry.minPrice = Number(m.price_from);
+    }
+  }
+
+  const priorityOrder = ["muse", "seedance", "kling", "wan", "minimax", "vidu", "veo", "sora", "runway", "pixverse"];
+  const famList = Array.from(byFamily.values()).sort((a, b) => {
+    const ia = priorityOrder.indexOf(a.id.toLowerCase());
+    const ib = priorityOrder.indexOf(b.id.toLowerCase());
+    if (ia !== -1 || ib !== -1) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    return b.count - a.count;
+  });
+
+  famSel.innerHTML =
+    `<option value="">Tất cả dòng Model Video (${videoModels.length} máy chủ)</option>` +
+    famList
+      .map(
+        (f) =>
+          `<option value="${escapeAttr(f.id)}">${escapeHtml(f.name)} — ${f.count} máy chủ · giá từ ${formatVnd(
+            Number.isFinite(f.minPrice) ? f.minPrice : 0
+          )}</option>`
+      )
+      .join("");
+
+  if (prevFam && Array.from(famSel.options).some((o) => o.value === prevFam)) {
+    famSel.value = prevFam;
+  }
+
+  if (chipsEl) {
+    chipsEl.innerHTML =
+      `<button type="button" class="dp-family-chip ${!famSel.value ? "active" : ""}" data-fam="">Tất cả (${videoModels.length})</button>` +
+      famList
+        .slice(0, 9)
+        .map(
+          (f) =>
+            `<button type="button" class="dp-family-chip ${famSel.value === f.id ? "active" : ""}" data-fam="${escapeAttr(
+              f.id
+            )}">${escapeHtml(f.name)} (từ ${formatVnd(Number.isFinite(f.minPrice) ? f.minPrice : 0)})</button>`
+        )
+        .join("");
+  }
+
+  refreshDirectPromptServerList();
+}
+
+function refreshDirectPromptServerList() {
+  const fam = document.getElementById("dp-family-select")?.value || "";
+  const sortMode = document.getElementById("dp-sort-select")?.value || "price_asc";
+  const q = (document.getElementById("dp-search-input")?.value || "").toLowerCase().trim();
+  const modelSel = document.getElementById("dp-model-select");
+  if (!modelSel) return;
+
+  const prevModel = modelSel.value || "muse-video-2-sv1";
+  const dur = Number(document.getElementById("dp-duration")?.value) || 5;
+  const qual = document.getElementById("dp-quality")?.value || "720p";
+  const dummyShot = { duration: dur, quality: qual, workflowMode: state.dpRefImageUrl ? "multi_ref" : "t2v" };
+
+  let list = getVideoModelsOnly().filter((m) => {
+    if (fam && m.family !== fam) return false;
+    if (q) {
+      const hay = `${m.id} ${m.name || ""} ${m.label || ""} ${(m.tags || []).join(" ")}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  list.sort((a, b) => {
+    if (sortMode === "name_asc") return String(a.id).localeCompare(String(b.id));
+    const pa = estimateLocalShotCost(dummyShot, a) || Number(a.price_from) || 999999;
+    const pb = estimateLocalShotCost(dummyShot, b) || Number(b.price_from) || 999999;
+    return pa - pb;
+  });
+
+  if (!list.length) {
+    modelSel.innerHTML = `<option value="">Không có máy chủ khớp từ khoá tìm kiếm</option>`;
+    updateDirectPromptLivePrice();
+    return;
+  }
+
+  modelSel.innerHTML = list
+    .map((m) => {
+      const cap = analyzeModelCapabilities(m);
+      const est = estimateLocalShotCost(dummyShot, m) || m.price_from || 0;
+      const tags = [];
+      if (cap.hasNativeAudio) tags.push("Có tiếng");
+      if (cap.supportsMultiRef) tags.push("Đa ảnh");
+      else if (cap.supportsI2V) tags.push("I2V");
+      return `<option value="${escapeAttr(m.id)}">${escapeHtml(m.name || m.id)} [${escapeHtml(
+        m.id
+      )}] — ~${formatVnd(est)} (gốc từ ${formatVnd(m.price_from)})${tags.length ? " · " + tags.join("/") : ""}</option>`;
+    })
+    .join("");
+
+  if (Array.from(modelSel.options).some((o) => o.value === prevModel)) {
+    modelSel.value = prevModel;
+  }
+  updateDirectPromptLivePrice();
+}
+
+function splitPastedPromptIntoBlocks(rawText, parseMode) {
+  const cleaned = String(rawText || "").trim();
+  if (!cleaned) return [];
+  if (parseMode === "single_shot") return [cleaned];
+
+  // Try explicit "Cảnh 1...", "Shot 1...", "Scene 1...", "Phân cảnh 1..." markers first
+  const markerRe = /(?:^|\n)\s*(?:#*\s*(?:Cảnh|Phân cảnh|Shot|Scene)\s*\d+\s*[:.\-–—]?)/gi;
+  const matches = [...cleaned.matchAll(markerRe)];
+  if (matches.length >= 2) {
+    const blocks = [];
+    for (let i = 0; i < matches.length; i++) {
+      const start = matches[i].index;
+      const end = i + 1 < matches.length ? matches[i + 1].index : cleaned.length;
+      const chunk = cleaned.slice(start, end).trim();
+      if (chunk) blocks.push(chunk);
+    }
+    return blocks;
+  }
+
+  // Otherwise split by blank lines or "---"
+  return cleaned
+    .split(/\n\s*(?:---+|\n)\s*/)
+    .map((b) => b.trim())
+    .filter(Boolean);
+}
+
+function updateDirectPromptLivePrice() {
+  const box = document.getElementById("dp-live-price-box");
+  if (!box) return;
+  const modelId = document.getElementById("dp-model-select")?.value;
+  const m = (state.models || []).find((x) => x.id === modelId);
+  if (!m) {
+    box.textContent = "Chưa chọn máy chủ";
+    return;
+  }
+  const dur = Number(document.getElementById("dp-duration")?.value) || 5;
+  const qual = document.getElementById("dp-quality")?.value || "720p";
+  const parseMode = document.getElementById("dp-parse-mode")?.value || "single_shot";
+  const rawText = document.getElementById("dp-raw-prompt")?.value || "";
+  const blocks = parseMode === "split_blocks" ? splitPastedPromptIntoBlocks(rawText, "split_blocks") : [rawText];
+  const count = Math.max(1, blocks.length);
+  const perShot = estimateLocalShotCost({ duration: dur, quality: qual }, m) || m.price_from || 0;
+  box.textContent =
+    count > 1
+      ? `${m.id} · ${count} cảnh × ~${formatVnd(perShot)} = Tổng ~${formatVnd(perShot * count)}`
+      : `${m.id} (${dur}s · ${qual}) · Dự kiến ~${formatVnd(perShot)}`;
+}
+
+async function buildProjectFromDirectPrompt({ autoRenderNow = false } = {}) {
+  const rawText = (document.getElementById("dp-raw-prompt")?.value || "").trim();
+  if (!rawText) {
+    document.getElementById("dp-raw-prompt")?.focus();
+    showToast("Hãy dán Prompt hoặc Kịch bản vào ô trước!", "info");
+    return;
+  }
+  const modelId = document.getElementById("dp-model-select")?.value || "muse-video-2-sv1";
+  const modelObj = (state.models || []).find((x) => x.id === modelId);
+  const dur = Number(document.getElementById("dp-duration")?.value) || 5;
+  const aspect = document.getElementById("dp-aspect")?.value || "9:16";
+  const qual = document.getElementById("dp-quality")?.value || "720p";
+  const parseMode = document.getElementById("dp-parse-mode")?.value || "single_shot";
+  const keepRaw = document.getElementById("chk-dp-keep-raw")?.checked !== false;
+
+  if ((autoRenderNow || parseMode === "ai_breakdown") && !hasEffectiveApiKey()) {
+    openModal("modal-wallet");
+    showToast("Hãy nhập KIXA API Key trước để chạy.", "info");
+    return;
+  }
+
+  // If user chose AI breakdown on pasted ChatGPT script, delegate to /api/ai/script-breakdown and assign selected modelId!
+  if (parseMode === "ai_breakdown") {
+    const btn = document.getElementById(autoRenderNow ? "btn-dp-render-now" : "btn-dp-to-storyboard");
+    const prevTxt = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "AI đang chia cảnh từ kịch bản bạn dán...";
+    try {
+      const res = await apiFetch("/api/ai/script-breakdown", {
+        method: "POST",
+        body: JSON.stringify({
+          idea: rawText,
+          shotCount: Math.min(16, Math.max(3, Math.round(60 / dur))),
+          aspectRatio: aspect,
+          visualStyle: DEFAULT_4K_VISUAL_STYLE,
+          defaultDuration: dur,
+          llmModel: document.getElementById("ai-llm-model")?.value || "deepseek/deepseek-v4.1-flash-1214",
+        }),
+      });
+      const bd = res.breakdown;
+      const proj = createBlankProject(state.projects.length + 1);
+      proj.title = bd.title || `Test ${modelObj?.name || modelId}`;
+      proj.aspectRatio = aspect;
+      proj.logline = bd.logline || rawText.slice(0, 180);
+      proj.bgmTheme = bd.bgmTheme || "";
+      proj.characters = (bd.characters || []).map((c, i) => ({
+        id: uid("char"),
+        tag: c.tag || `char_${i + 1}`,
+        name: c.name || `Nhân vật ${i + 1}`,
+        role: c.role || "",
+        appearance: c.appearance || "",
+        imagePrompt: c.imagePrompt || c.appearance || "",
+        imageUrl: i === 0 && state.dpRefImageUrl ? state.dpRefImageUrl : "",
+        status: i === 0 && state.dpRefImageUrl ? "ready" : "idle",
+      }));
+      proj.locations = (bd.locations || []).map((l, i) => ({
+        id: uid("loc"),
+        tag: l.tag || `loc_${i + 1}`,
+        name: l.name || `Bối cảnh ${i + 1}`,
+        atmosphere: l.atmosphere || "",
+        imagePrompt: l.imagePrompt || l.atmosphere || "",
+        imageUrl: "",
+        status: "idle",
+      }));
+      const cap = analyzeModelCapabilities(modelObj);
+      const wfMode = state.dpRefImageUrl ? (cap.supportsMultiRef ? "multi_ref" : "i2v") : "t2v";
+      proj.shots = (bd.shots || []).map((sh, i) => ({
+        id: uid("shot"),
+        emotionalBeat: sh.emotionalBeat || `Cảnh ${i + 1}`,
+        title: sh.title || `Cảnh ${i + 1}`,
+        workflowMode: wfMode,
+        modelId,
+        camera: sh.camera || "",
+        duration: Number(sh.duration) || dur,
+        quality: qual,
+        enableAudio: true,
+        characterTags: proj.characters[0] ? [proj.characters[0].tag] : [],
+        locationTag: proj.locations[0]?.tag || "",
+        startFrameUrl: wfMode === "i2v" ? state.dpRefImageUrl : "",
+        endFrameUrl: "",
+        audioUrl: "",
+        actionPrompt: sh.actionPrompt || "",
+        dialogue: sh.dialogue || "",
+        dialogueEn: sh.dialogueEn || "",
+        soundCue: sh.soundCue || "",
+        status: "idle",
+        progress: 0,
+        videoUrl: "",
+        errorMsg: "",
+      }));
+      state.projects.unshift(proj);
+      state.activeProjectId = proj.id;
+      state.expandedShotIds = new Set(proj.shots[0] ? [proj.shots[0].id] : []);
+      state.initializedCollapseProjectIds.add(proj.id);
+      scheduleSave(true);
+      renderAll();
+      switchTab("storyboard");
+      if (autoRenderNow && proj.shots[0]) {
+        await submitSingleShotGeneration(proj.shots[0], true);
+      }
+    } catch (err) {
+      showToast(err.message || "Lỗi chia kịch bản", "error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = prevTxt;
+    }
+    return;
+  }
+
+  // Raw Prompt Test Mode (single_shot or split_blocks)
+  const blocks = splitPastedPromptIntoBlocks(rawText, parseMode);
+  const cap = analyzeModelCapabilities(modelObj);
+  const wfMode = state.dpRefImageUrl ? (cap.supportsMultiRef ? "multi_ref" : "i2v") : "t2v";
+
+  const proj = createBlankProject(state.projects.length + 1);
+  proj.title = `Test ${modelId} · ${blocks.length} cảnh`;
+  proj.aspectRatio = aspect;
+  proj.rawPromptMode = keepRaw;
+  proj.logline = rawText.slice(0, 220);
+  proj.characters = state.dpRefImageUrl
+    ? [
+        {
+          id: uid("char"),
+          tag: "char_1",
+          name: "Ảnh mẫu Test",
+          role: "Tham chiếu gốc",
+          appearance: "",
+          imagePrompt: "",
+          imageUrl: state.dpRefImageUrl,
+          status: "ready",
+        },
+      ]
+    : [];
+  proj.locations = [];
+  proj.shots = blocks.map((blk, i) => ({
+    id: uid("shot"),
+    emotionalBeat: `Test Model`,
+    title: blocks.length > 1 ? `Cảnh Test ${i + 1} (${modelId})` : `Video Test (${modelId})`,
+    workflowMode: wfMode,
+    modelId,
+    camera: "",
+    duration: dur,
+    quality: qual,
+    enableAudio: true,
+    characterTags: state.dpRefImageUrl ? ["char_1"] : [],
+    locationTag: "",
+    startFrameUrl: wfMode === "i2v" ? state.dpRefImageUrl : "",
+    endFrameUrl: "",
+    audioUrl: "",
+    actionPrompt: blk,
+    rawPromptOnly: keepRaw,
+    promptEnhanced: keepRaw,
+    promptUserEdited: keepRaw,
+    dialogue: "",
+    dialogueEn: "",
+    soundCue: "",
+    status: "idle",
+    progress: 0,
+    videoUrl: "",
+    errorMsg: "",
+  }));
+
+  state.projects.unshift(proj);
+  state.activeProjectId = proj.id;
+  state.expandedShotIds = new Set(proj.shots[0] ? [proj.shots[0].id] : []);
+  state.initializedCollapseProjectIds.add(proj.id);
+  scheduleSave(true);
+  renderAll();
+  switchTab("storyboard");
+
+  if (autoRenderNow) {
+    showToast(`Đang gửi ${proj.shots.length} cảnh test lên máy chủ ${modelId}...`, "info");
+    for (const sh of proj.shots) {
+      await submitSingleShotGeneration(sh, true);
+    }
+  } else {
+    showToast(`Đã tạo ${proj.shots.length} cảnh trên máy chủ ${modelId}!`, "success");
   }
 }
 
