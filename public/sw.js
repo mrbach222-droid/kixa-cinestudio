@@ -1,11 +1,11 @@
-const CACHE_NAME = "bachstudio-v5";
+const CACHE_NAME = "bachstudio-v6";
 const SHELL_ASSETS = [
   "/",
   "/index.html",
-  "/styles.css",
-  "/app.js",
-  "/kixa-router.js",
-  "/film-exporter.js",
+  "/styles.css?v=6",
+  "/app.js?v=6",
+  "/kixa-router.js?v=6",
+  "/film-exporter.js?v=6",
   "/manifest.webmanifest",
   "/assets/icon.svg",
 ];
@@ -34,7 +34,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: "no-cache" })
       .then((resp) => {
         if (resp && resp.status === 200 && url.origin === self.location.origin) {
           const clone = resp.clone();

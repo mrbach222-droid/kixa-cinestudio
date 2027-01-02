@@ -6,7 +6,7 @@ import {
   findFallbackModel,
   collectShotReferenceAssets,
   buildKixaPayload,
-} from "./kixa-router.js";
+} from "./kixa-router.js?v=6";
 
 import {
   formatVnd,
@@ -16,7 +16,7 @@ import {
   triggerBlobDownload,
   mergeFilmInBrowser,
   VoiceRecorderController,
-} from "./film-exporter.js";
+} from "./film-exporter.js?v=6";
 
 /* ======================== IndexedDB Storage ======================== */
 const DB_NAME = "KixaCineStudioDB";
@@ -2614,7 +2614,7 @@ function bindEvents() {
 /* ======================== Bootstrap ======================== */
 async function initStudio() {
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
+    navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch(() => {});
   }
 
   const saved = await dbGet("studio_state").catch(() => null);
