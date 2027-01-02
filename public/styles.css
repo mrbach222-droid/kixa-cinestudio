@@ -267,7 +267,7 @@ a:hover {
 
 .two-col-layout {
   display: grid;
-  grid-template-columns: 1.18fr 0.82fr;
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, 0.82fr);
   gap: 20px;
   align-items: start;
 }
@@ -304,7 +304,7 @@ a:hover {
 /* Form Elements */
 .form-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
 }
 
@@ -491,7 +491,7 @@ a:hover {
 /* Script Overview Panel */
 .stats-strip {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 16px;
 }
@@ -594,7 +594,7 @@ a:hover {
 
 .bible-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
   gap: 16px;
 }
 
@@ -689,7 +689,7 @@ a:hover {
   border-radius: var(--radius-lg);
   padding: 18px;
   display: grid;
-  grid-template-columns: 320px 1fr;
+  grid-template-columns: 320px minmax(0, 1fr);
   gap: 18px;
   box-shadow: var(--shadow-card);
 }
@@ -813,7 +813,7 @@ a:hover {
 
 .shot-controls-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
   gap: 10px;
 }
 
@@ -884,7 +884,7 @@ a:hover {
 /* Tab 4: Cinema & Export */
 .cinema-layout {
   display: grid;
-  grid-template-columns: 1.35fr 0.65fr;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.65fr);
   gap: 20px;
   align-items: start;
 }
@@ -1077,7 +1077,7 @@ a:hover {
 
 .wallet-card {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   padding: 12px;
   border-radius: var(--radius-md);
@@ -1219,11 +1219,11 @@ a:hover {
 @media (max-width: 960px) {
   .two-col-layout,
   .cinema-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .shot-card {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -1254,7 +1254,7 @@ a:hover {
   .form-grid,
   .wallet-card,
   .stats-strip {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .mobile-bottom-nav {
@@ -1318,7 +1318,7 @@ a:hover {
   }
 
   .auto-composer-grid {
-    grid-template-columns: 1fr !important;
+    grid-template-columns: minmax(0, 1fr) !important;
   }
 }
 
@@ -1340,7 +1340,7 @@ a:hover {
 
 .auto-composer-grid {
   display: grid;
-  grid-template-columns: 1.1fr 1.1fr 1fr;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, 1fr);
   gap: 14px;
 }
 
@@ -1511,7 +1511,7 @@ a:hover {
 }
 .product-quick-inputs {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   gap: 8px;
   margin-top: 4px;
 }
@@ -1751,14 +1751,14 @@ body {
 }
 .shot-collapsible-grid {
   display: grid;
-  grid-template-columns: 310px 1fr;
+  grid-template-columns: 310px minmax(0, 1fr);
   gap: 18px;
   padding: 14px 16px 16px;
   border-top: 1px solid var(--border-hairline);
 }
 @media (max-width: 960px) {
   .shot-collapsible-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     padding: 12px;
   }
   .shot-accordion-title {
@@ -1839,4 +1839,164 @@ body {
   font-family: var(--font-mono);
   font-size: 0.82rem;
   font-weight: 600;
+}
+
+/* v16: Fix triệt để lỗi <select> kéo phình khung Grid trên iOS Safari & tối ưu hiển thị gọn đầy đủ trên điện thoại */
+html,
+body {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-x: clip;
+}
+
+.app-shell {
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: hidden;
+  overflow-x: clip;
+  box-sizing: border-box;
+}
+
+select,
+input,
+textarea,
+.input-select,
+.input-text,
+.input-textarea {
+  width: 100%;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  box-sizing: border-box;
+  text-overflow: ellipsis;
+}
+
+.preset-item {
+  min-width: 0 !important;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.preset-item label {
+  white-space: normal !important;
+}
+
+.catalog-filters .input-text,
+.catalog-filters .input-select {
+  min-width: 0 !important;
+  width: 100%;
+}
+
+@media (max-width: 780px) {
+  .two-col-layout,
+  .cinema-layout,
+  .form-grid,
+  .auto-composer-grid,
+  .shot-card,
+  .shot-collapsible-grid,
+  .wallet-card,
+  .stats-strip {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .studio-header {
+    padding: 8px 10px !important;
+    gap: 8px !important;
+  }
+
+  .brand-title {
+    font-size: 0.95rem !important;
+  }
+
+  .brand-sub {
+    font-size: 0.68rem !important;
+  }
+
+  .studio-main {
+    padding: 10px 10px 80px !important;
+    max-width: 100vw !important;
+    box-sizing: border-box !important;
+  }
+
+  .panel {
+    padding: 12px 11px !important;
+    border-radius: 12px !important;
+  }
+
+  .panel-title,
+  .section-heading {
+    font-size: 0.98rem !important;
+    line-height: 1.3 !important;
+  }
+
+  .panel-desc,
+  .section-sub {
+    font-size: 0.76rem !important;
+    line-height: 1.38 !important;
+  }
+
+  .creator-mode-bar {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+    padding: 5px !important;
+    margin-bottom: 10px !important;
+  }
+
+  .creator-mode-pill {
+    padding: 8px 6px !important;
+    font-size: 0.76rem !important;
+    line-height: 1.25 !important;
+  }
+
+  .protagonist-upload-bar {
+    padding: 10px !important;
+    gap: 10px !important;
+  }
+
+  .protagonist-btn-row {
+    flex-wrap: wrap !important;
+  }
+
+  .field-group label {
+    font-size: 0.77rem !important;
+    line-height: 1.3 !important;
+  }
+
+  /* Giữ đúng 16px cho ô nhập để iPhone KHÔNG tự zoom khi chạm, nhưng thu gọn padding cho vừa mắt */
+  input,
+  select,
+  textarea,
+  .input-text,
+  .input-select,
+  .input-textarea,
+  .input-sm {
+    font-size: 16px !important;
+    padding: 7px 10px !important;
+  }
+
+  .mobile-bottom-nav {
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    max-width: 100vw !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    box-sizing: border-box !important;
+  }
+
+  .mob-tab {
+    min-height: 50px !important;
+    font-size: 0.7rem !important;
+    padding: 2px !important;
+  }
+
+  .shot-accordion-bar {
+    padding: 9px 10px !important;
+    gap: 6px !important;
+  }
+
+  .shot-accordion-title {
+    max-width: 135px !important;
+    font-size: 0.82rem !important;
+  }
 }

@@ -6,7 +6,7 @@ import {
   findFallbackModel,
   collectShotReferenceAssets,
   buildKixaPayload,
-} from "./kixa-router.js?v=15";
+} from "./kixa-router.js?v=16";
 
 import {
   formatVnd,
@@ -18,7 +18,7 @@ import {
   mergeFilmInBrowser,
   captureVideoLastFrameBlob,
   VoiceRecorderController,
-} from "./film-exporter.js?v=15";
+} from "./film-exporter.js?v=16";
 
 /* ======================== IndexedDB Storage ======================== */
 const DB_NAME = "KixaCineStudioDB";
@@ -4397,8 +4397,6 @@ async function buildProjectFromDirectPrompt({ autoRenderNow = false } = {}) {
 
 async function initStudio() {
   // Khoá cố định khung hình trên iPhone (chặn Safari tự zoom cử chỉ & kéo lệch ngang sau khi đóng bàn phím)
-  document.addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });
-  document.addEventListener("gesturechange", (e) => e.preventDefault(), { passive: false });
   document.addEventListener("focusout", () => {
     if (window.scrollX !== 0) window.scrollTo(0, window.scrollY);
   });
