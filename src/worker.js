@@ -431,7 +431,7 @@ async function handleAiAutoEmotionalFilm(request, apiKey) {
     npcMode = "main_plus_loc",
     cnPromptMode = true,
     aspectRatio = "9:16",
-    visualStyle = "Điện ảnh 35mm chân thực, ánh sáng chiều sâu Kodak Vision3 500T, hạt phim tự nhiên",
+    visualStyle = "Điện ảnh thương mại 4K sắc nét chuẩn ARRI Alexa Mini LF, ống kính Master Prime T2.8 độ nét sâu rõ ràng từ tiền cảnh đến hậu cảnh, ánh sáng tản đều phơi sáng hằng định EV0, màu sắc trong trẻo chuẩn ACES, không nhiễu hạt",
     llmModel = "deepseek/deepseek-v4.1-flash-1214",
   } = payload;
 
@@ -506,22 +506,26 @@ Tự sáng tác hoàn chỉnh kịch bản phim ngắn dài ~${plan.targetSecond
 
 ${arcGuide}
 
-5 QUY TẮC VÀNG ĐỒNG NHẤT BỐI CẢNH & CHỐNG KHỰNG GIẬT CHUẨN STUDIO TRUNG QUỐC (BẮT BUỘC TUÂN THỦ):
-1. KHOÁ BỐI CẢNH TỐI GIẢN (MASTER SCENE LOCK):
-   - Toàn bộ phim CHỈ ĐƯỢC DÙNG TỐI ĐA 1 BỐI CẢNH CHÍNH DUY NHẤT ("loc_1") — hoặc tối đa 2 bối cảnh ("loc_1", "loc_2") NẾU VÀ CHỈ NẾU cốt truyện bắt buộc nhảy thời không (như Xuyên không hiện đại -> cổ đại). Tuyệt đối KHÔNG bày ra 3–5 bối cảnh vụn vặt làm phim bị nhảy nền loạn xạ!
-   - Trường "imagePrompt" của mỗi bối cảnh phải tả cực kỳ chi tiết: bố cục kiến trúc cố định, vật dụng đặc trưng ở tiền cảnh/hậu cảnh, hướng nguồn sáng chính, nhiệt độ màu, tuyệt đối KHÔNG CÓ NGƯỜI (empty master environment plate) để làm ảnh mỏ neo khoá không gian @Image2 cho mọi cảnh!
-2. HẰNG SỐ ÁNH SÁNG & QUY TẮC TRỤC 180 ĐỘ ("sceneContinuityAnchor"):
-   - Tạo trường "sceneContinuityAnchor" cố định quy tắc thị giác cho toàn bộ các cảnh: hướng nguồn sáng chính (VD: ánh đèn vàng ấm 3200K chiếu xiên 45 độ từ trái sang phải), tông màu phim, và QUY TẮC TRỤC 180 ĐỘ (VD: Nhân vật chính luôn đứng/ngồi phía bên trái hướng mặt sang phải; nhân vật phụ đối diện luôn ở phía bên phải hướng sang trái) để khi nối các cảnh không bao giờ bị lật trục gây giật mắt!
-3. CÔNG THỨC VẬN MÁY ĐƠN TRỤC ÊM MƯỢT (单一丝滑运镜):
-   - Trường "camera" của mỗi cảnh CHỈ dùng ĐÚNG 1 chuyển động máy êm tốc độ đều (VD: "Trung cảnh 35mm f/1.4 — Dolly push-in đẩy chậm đều vào nhân vật", "Góc qua vai (OTS) 50mm — Pan ngang cực nhẹ mượt mà", "Cận cảnh 85mm xóa phông — Máy khóa tĩnh ổn định"). CẤM xoay lắc máy hỗn loạn!
+6 QUY TẮC VÀNG ĐỒNG NHẤT BỐI CẢNH, MÀI SẮC 4K & CHỐNG LÚC TỐI LÚC SÁNG CHUẨN STUDIO TRUNG QUỐC (BẮT BUỘC):
+1. KHOÁ BỐI CẢNH TỐI GIẢN & MÀI SẮC 8K (MASTER SCENE LOCK):
+   - Toàn bộ phim CHỈ ĐƯỢC DÙNG TỐI ĐA 1 BỐI CẢNH CHÍNH DUY NHẤT ("loc_1") — hoặc tối đa 2 bối cảnh ("loc_1", "loc_2") NẾU VÀ CHỈ NẾU cốt truyện bắt buộc nhảy thời không (như Xuyên không). Tuyệt đối KHÔNG bày ra 3–5 bối cảnh rời rạc!
+   - Trường "imagePrompt" của mỗi bối cảnh phải theo chuẩn 8K Master Architectural Plate: mô tả rõ đường nét kiến trúc sắc sảo, chi tiết vật liệu rõ từ tiền cảnh tới hậu cảnh, ánh sáng ba điểm tản đều toàn khung hình (không góc tối, không chói gắt, không sương mù mờ đục, không có người) để làm mỏ neo độ sáng & độ nét @Image2!
+2. KHOÁ ĐỘ SÁNG PHƠI SÁNG HẰNG ĐỊNH EV 0.0 (CHỐNG HIỆN TƯỢNG LÚC TỐI LÚC SÁNG TUYỆT ĐỐI):
+   - Mọi cảnh từ Cảnh 1 tới Cảnh cuối BẮT BUỘC giữ CÙNG MỘT MỨC ĐỘ SÁNG TRUNG TÍNH RÕ RÀNG (Uniform Constant Exposure EV 0.0, tỷ lệ đèn bù vùng tối Fill-Light cân bằng 2:1) và CÙNG NHIỆT ĐỘ MÀU (Kelvin).
+   - NGHIÊM CẤM viết các từ gây sập tối, chói loá hoặc nhấp nháy độ sáng trong "actionPrompt", "camera" hay "atmosphere" như: "tối sầm", "chìm trong bóng tối", "ánh sáng lóe lên chói lòa", "đèn chớp tắt lập lòe", "ngược sáng đen mặt", "sương mù mờ ảo", "xóa phông mù mịt". Kể cả cảnh ban đêm vẫn phải mô tả "ánh sáng trường quay điện ảnh bù sáng mềm mại rõ nét đều khắp gương mặt và chi tiết bối cảnh phía sau".
+3. ỐNG KÍNH ĐỘ NÉT SÂU T2.8–T4 MÀI SẮC ĐỒNG NHẤT (DEEP-CLARITY OPTICS):
+   - KHÔNG dùng "f/1.4 xóa phông mờ nền" vì sẽ làm cảnh gần bị mờ đục khác hẳn cảnh toàn! Hãy dùng ống kính điện ảnh "ARRI Master Prime 35mm/50mm T2.8–T4 độ nét sâu sắc sảo" để kiến trúc và vật dụng bối cảnh luôn giữ độ sắc nét, trong trẻo đồng nhất ở mọi cỡ cảnh!
+   - Trường "camera" mỗi cảnh CHỈ dùng ĐÚNG 1 chuyển động máy êm tốc độ đều (VD: "Trung cảnh Master Prime 35mm T2.8 độ nét sâu — Dolly push-in đẩy chậm đều", "Góc qua vai 50mm T2.8 rõ nét hậu cảnh — Pan ngang cực nhẹ", "Cận trung 50mm T4 sắc nét — Máy khóa tĩnh ổn định").
+4. QUY TẮC TRỤC 180 ĐỘ ("sceneContinuityAnchor"):
+   - Trường "sceneContinuityAnchor" phải chốt cứng đồng thời: mức phơi sáng cân bằng EV0 sáng rõ đều, nhiệt độ màu cố định, hướng nguồn sáng chính cố định và trục 180 độ (VD: Nhân vật chính giữ trục nửa trái nhìn sang phải; nhân vật phụ ở nửa phải nhìn sang trái).
 ${multiCutRule}
-5. THẺ KỸ THUẬT ĐIỆN ẢNH GỐC TRUNG QUỐC ("cnCinemaTag"):
-   - Vì bộ máy tạo video được huấn luyện sâu trên thuật ngữ điện ảnh Trung Hoa, ở mỗi shot hãy sinh kèm trường "cnCinemaTag" (1 dòng ngắn bằng tiếng Trung chuẩn studio AI短剧 khớp với cảnh đó, bắt buộc chứa các từ khóa chống khựng giật & giữ nguyên bối cảnh như: "电影级丝滑连续运镜，动态自然起幅无卡顿，空间结构与背景陈设严格一致，光影色温稳定无闪烁，浅景深真实物理动态，人物面部微表情自然细腻").
+6. THẺ KỸ THUẬT 4K CHỐNG NHẢY SÁNG GỐC TRUNG QUỐC ("cnCinemaTag"):
+   - Ở mỗi shot sinh kèm trường "cnCinemaTag" bằng tiếng Trung chuẩn thương mại 4K khoá cứng độ sáng & độ nét bối cảnh: "4K超清商业短剧画质，全局均匀恒定曝光严禁忽明忽暗，全片亮度与色温严格锁定一致，深景深高锐度背景建筑与陈设边缘清晰锐利，无暗角无噪点无频闪，电影级丝滑平稳运镜，动态自然起幅无卡顿".
 
 QUY TẮC NHÂN VẬT CHÍNH & NHÂN VẬT PHỤ:
 ${npcRule}
-- Tất cả các cảnh dùng "workflowMode": "multi_ref" để khoá đồng thời mặt Nhân vật chính (@Image1) và Bối cảnh gốc (@Image2) trên Muse Video 2 SV1.
-- Nếu là chủ đề HỆ THỐNG: Mô tả rõ bảng giao diện hologram ánh sáng xanh lam bán trong suốt lơ lửng cố định trước mặt nhân vật chính và ghi thông báo '[Ting! ...]' vào "dialogue" + âm thanh chuông điện tử vào "soundCue".
+- Tất cả các cảnh dùng "workflowMode": "multi_ref" để khoá đồng thời mặt Nhân vật chính (@Image1) và Bối cảnh gốc sắc nét (@Image2) trên Muse Video 2 SV1.
+- Nếu là chủ đề HỆ THỐNG: Mô tả bảng giao diện hologram ánh sáng xanh ngọc bán trong suốt dịu mắt lơ lửng cố định trước mặt nhân vật chính (không làm chói hay đổi độ sáng căn phòng) và ghi thông báo '[Ting! ...]' vào "dialogue" + âm thanh chuông điện tử vào "soundCue".
 
 YÊU CẦU ĐỊNH DẠNG:
 Chỉ trả về DUY NHẤT 1 JSON object hợp lệ (không giải thích ngoài JSON):
@@ -530,22 +534,22 @@ Chỉ trả về DUY NHẤT 1 JSON object hợp lệ (không giải thích ngoà
   "logline": "Tóm tắt cốt truyện trong 2 câu",
   "emotionalHook": "Câu caption thu hút + 5 hashtag chuẩn viral TikTok/Reels/Shorts",
   "moralMessage": "Thông điệp ý nghĩa hoặc câu chốt cực chất cuối phim",
-  "sceneContinuityAnchor": "Khoá không gian & trục 180 độ toàn phim: Nguồn sáng chính cố định từ hướng..., nhiệt độ màu..., Nhân vật chính giữ trục bên trái khung hình nhìn sang phải, ống kính điện ảnh 35mm/50mm f/1.4, màu sắc và vật dụng hậu cảnh giữ nguyên tuyệt đối.",
+  "sceneContinuityAnchor": "Phơi sáng trường quay cân bằng hằng định EV0 sáng rõ đồng đều không chênh tối-sáng, nhiệt độ màu cố định..., đèn bù mềm rõ nét toàn bộ chi tiết kiến trúc hậu cảnh với ống kính Master Prime T2.8 độ nét sâu, giữ trục 180 độ Nhân vật chính bên trái nhìn sang phải.",
   "characters": [
     {
       "tag": "char_1",
       "name": "Tên Nhân vật chính",
       "role": "Nhân vật chính (Khớp với ảnh người dùng tải lên)",
-      "appearance": "Mô tả ngoại hình & trang phục Nhân vật chính cố định 100% xuyên suốt mọi cảnh",
-      "imagePrompt": "Prompt chân dung Nhân vật chính (${visualStyle}), tỷ lệ ${aspectRatio}, ánh sáng đồng nhất, không chữ"
+      "appearance": "Mô tả ngoại hình & trang phục Nhân vật chính sắc nét, cố định 100% xuyên suốt mọi cảnh",
+      "imagePrompt": "Chân dung thương mại 4K sắc nét Nhân vật chính (${visualStyle}), phơi sáng cân bằng đồng đều rõ chi tiết, tỷ lệ ${aspectRatio}, không tối góc, không hạt nhiễu, không chữ"
     }
   ],
   "locations": [
     {
       "tag": "loc_1",
       "name": "Tên bối cảnh chính cố định",
-      "atmosphere": " Bố cục không gian cố định, vật dụng đặc trưng, hướng ánh sáng chính, màu sắc chủ đạo",
-      "imagePrompt": "Master establishing empty scene plate (${visualStyle}), mô tả cực rõ kiến trúc, đồ vật cố định, hướng sáng, tỷ lệ ${aspectRatio}, hoàn toàn không có người, không chữ, 电影级空镜场景概念图，光影稳定"
+      "atmosphere": "Bố cục kiến trúc sắc nét cố định, vật dụng đặc trưng rõ ràng, ánh sáng ba điểm tản đều phơi sáng hằng định EV0 sáng rõ đồng nhất",
+      "imagePrompt": "8K Master architectural empty scene plate (${visualStyle}), đường nét kiến trúc và vật dụng sắc sảo từ tiền cảnh tới hậu cảnh, ánh sáng tản đều cân bằng EV0 không vùng tối chết không cháy sáng, tỷ lệ ${aspectRatio}, hoàn toàn không có người, không chữ, 8K超清商业电影级空镜概念图，全局均匀恒定布光，建筑边缘锐利清晰，无暗角无噪点"
     }
   ],
   "shots": [
@@ -554,12 +558,12 @@ Chỉ trả về DUY NHẤT 1 JSON object hợp lệ (không giải thích ngoà
       "emotionalBeat": "Hồi 1 · Mở đầu cuốn hút",
       "title": "Tên ngắn của cảnh",
       "workflowMode": "multi_ref",
-      "camera": "Cỡ cảnh + Tiêu cự ống kính + 1 chuyển động máy êm đều duy nhất",
+      "camera": "Cỡ cảnh + Ống kính Master Prime T2.8 độ nét sâu rõ bối cảnh + 1 chuyển động máy êm đều",
       "duration": ${plan.shotDuration},
       "characterTags": ["char_1"],
       "locationTag": "loc_1",
-      "actionPrompt": "Mô tả chi tiết theo công thức AI短剧: mở cảnh đang có đà chuyển động mềm (không đứng đơ), vị trí nhân vật khớp trục 180 độ trong đúng không gian loc_1, ngoại hình cố định của nhân vật phụ (nếu có), diễn biến mượt mà đến giây thứ ${plan.shotDuration}.",
-      "cnCinemaTag": "${cnPromptMode ? "电影级丝滑连续运镜，动态自然起幅无卡顿，空间结构与背景陈设严格保持一致，光影稳定无闪烁，真实物理动态" : ""}",
+      "actionPrompt": "Mô tả chi tiết rõ nét với độ sáng cân bằng đồng đều xuyên suốt: mở cảnh đang có đà chuyển động mềm, vị trí nhân vật khớp trục 180 độ trong không gian loc_1 sắc nét rõ từng chi tiết hậu cảnh, ngoại hình cố định của nhân vật phụ (nếu có), diễn biến mượt mà đến giây thứ ${plan.shotDuration}.",
+      "cnCinemaTag": "${cnPromptMode ? "4K超清商业短剧画质，全局均匀恒定曝光严禁忽明忽暗，全片亮度与色温严格锁定一致，深景深高锐度背景建筑与陈设边缘清晰锐利，无暗角无噪点无频闪，电影级丝滑平稳运镜，动态自然起幅无卡顿" : ""}",
       "dialogue": "Lời thoại tiếng Việt tự nhiên, tiếng Hệ thống '[Ting!...]' hoặc lời dẫn ngắn gọn (để rỗng nếu không thoại)",
       "soundCue": "Âm thanh môi trường đồng nhất xuyên suốt bối cảnh + nhạc nền cảm xúc"
     }
@@ -694,12 +698,12 @@ async function handleAiEnhancePrompt(request, apiKey) {
       messages: [
         {
           role: "system",
-          content: `Bạn là Đạo diễn Hình ảnh (DOP) chuẩn studio AI短剧 Trung Quốc chuyên viết prompt tạo video AI điện ảnh mượt liền mạch trên Muse Video 2, Seedance 2.6, Kling 4.5, Wan 3.0.
-Hãy nâng cấp mô tả cảnh quay thành 1 đoạn prompt chuẩn công thức chống khựng giật & khoá chặt bối cảnh:
+          content: `Bạn là Đạo diễn Hình ảnh (DOP) chuẩn studio thương mại 4K AI短剧 Trung Quốc chuyên viết prompt tạo video AI sắc nét, phơi sáng hằng định mượt liền mạch trên Muse Video 2, Seedance 2.6, Kling 4.5, Wan 3.0.
+Hãy nâng cấp mô tả cảnh quay thành 1 đoạn prompt chuẩn công thức chống lúc tối lúc sáng & mài sắc đồng nhất bối cảnh:
 1. Mở cảnh đang có sẵn đà chuyển động tự nhiên (动态起幅 - In-motion entry, không đứng đơ ở giây đầu).
-2. Chỉ dùng 1 trục chuyển động máy êm đều (dolly push-in chậm / tracking ngang mượt / khóa máy xóa phông f/1.4).
-3. Khóa chặt bố cục kiến trúc, đồ vật hậu cảnh và hướng ánh sáng đồng nhất, diễn tả vi biểu cảm gương mặt sống động.
-4. Kết thúc đoạn prompt bằng 1 cụm thẻ kỹ thuật tiếng Trung chuẩn AI短剧: "[电影级丝滑连续运镜，动态自然起幅无卡顿，空间结构与背景严格一致，光影稳定无闪烁，真实物理动态]".
+2. Chỉ dùng 1 trục chuyển động máy êm đều kết hợp ống kính ARRI Master Prime T2.8–T4 độ nét sâu để kiến trúc và vật dụng bối cảnh luôn sắc nét rõ ràng (không dùng f/1.4 xóa phông mờ nền).
+3. Khoá phơi sáng cân bằng hằng định EV0 sáng rõ đồng đều khắp mặt nhân vật và bối cảnh (nghiêm cấm dùng các từ gây nhảy sáng/tối sầm/chói lòa/lập lòe/sương mù).
+4. Kết thúc đoạn prompt bằng cụm thẻ 4K chuẩn AI短剧: "[4K超清商业短剧画质，全局均匀恒定曝光严禁忽明忽暗，全片亮度与色温严格锁定一致，深景深高锐度背景建筑与陈设边缘清晰锐利，无暗角无噪点无频闪，电影级丝滑平稳运镜，动态自然起幅无卡顿]".
 ${mentionGuide}
 Chỉ trả về đúng nội dung prompt đã nâng cấp, không giải thích thêm, không đặt trong dấu ngoặc kép.`,
         },

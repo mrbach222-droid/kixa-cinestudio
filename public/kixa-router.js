@@ -14,7 +14,10 @@ export const WORKFLOW_MODES = [
 ];
 
 export const DEFAULT_CN_CONTINUITY_TAG =
-  "电影级丝滑连续运镜，动态自然起幅无卡顿，动作顺滑衔接，空间结构与背景陈设严格保持一致，光影色温稳定无闪烁，电影感浅景深，真实物理动态";
+  "4K超清商业短剧画质，全局均匀恒定曝光严禁忽明忽暗，全片亮度与色温严格锁定一致，深景深高锐度背景建筑与陈设边缘清晰锐利，无暗角无噪点无频闪，电影级丝滑平稳运镜，动态自然起幅无卡顿";
+
+export const DEFAULT_CN_NEGATIVE_PROMPT =
+  "忽明忽暗, 曝光跳变, 画面闪烁, 局部过暗, 死黑阴影, 过曝高光, 背景模糊失焦, 噪点颗粒, 四周暗角, 镜头抖动, 卡顿跳帧";
 
 export function detectMentionStyle(model) {
   const fullDesc = (model?.params || []).map((p) => p.description || "").join(" ");
@@ -371,7 +374,8 @@ export function buildKixaPayload({ shot, project, model, resolveHttpsUrl }) {
   if (shot.soundCue && shot.enableAudio !== false) parts.push(`Âm thanh: ${shot.soundCue}`);
 
   const useCnCinemaFormula = project?.cnPromptMode !== false;
-  if (useCnCinemaFormula && !String(shot.actionPrompt || "").includes("电影级丝滑")) {
+  const rawAction = String(shot.actionPrompt || "");
+  if (useCnCinemaFormula && !rawAction.includes("恒定曝光") && !rawAction.includes("电影级丝滑")) {
     const cnTag = (shot.cnCinemaTag || DEFAULT_CN_CONTINUITY_TAG).trim();
     if (cnTag) parts.push(`[${cnTag}]`);
   }
@@ -456,6 +460,12 @@ export function buildKixaPayload({ shot, project, model, resolveHttpsUrl }) {
 
     if (p.name === "ref_type") {
       body.ref_type = chooseClosestOption(p.options, p.default || "image");
+      continue;
+    }
+
+    if (p.name === "negative_prompt") {
+      const maxNeg = p.max || 1000;
+      body.negative_prompt = (shot.negativePrompt || DEFAULT_CN_NEGATIVE_PROMPT).slice(0, maxNeg);
       continue;
     }
 

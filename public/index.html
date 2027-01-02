@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=8" />
+  <link rel="stylesheet" href="/styles.css?v=9" />
 </head>
 <body>
   <div class="app-shell">
@@ -209,14 +209,14 @@
               </div>
 
               <div class="field-group">
-                <label for="film-style">Phong cách hình ảnh (Visual Anchor)</label>
+                <label for="film-style">Phong cách hình ảnh (Khoá Sáng &amp; Độ Nét 4K)</label>
                 <select id="film-style" class="input-select">
-                  <option value="Điện ảnh 35mm chân thực, ánh sáng chiều sâu Kodak Vision3 500T, hạt phim tự nhiên">Điện ảnh 35mm chân thực (Kodak Vision3)</option>
-                  <option value="Hoạt hình 3D Pixar / Disney giàu cảm xúc, ánh sáng ấm áp, đôi mắt biểu cảm long lanh">Hoạt hình 3D Cảm xúc (Pixar Style)</option>
-                  <option value="Hoạt hình Anime điện ảnh phong cách Makoto Shinkai, ánh sáng bầu trời giàu cảm xúc, chi tiết tinh tế">Anime điện ảnh Nhật Bản</option>
-                  <option value="Phim tài liệu đời thường Việt Nam hoài cổ, màu phim ấm tự nhiên chân thực">Đời thường Việt Nam chân thực</option>
-                  <option value="Cyberpunk Neo-Noir châu Á, ánh đèn neon phản chiếu mặt đường ướt, ống kính anamorphic">Neo-Noir / Đô thị đêm mưa</option>
-                  <option value="Cổ trang điện ảnh Á Đông, ánh sáng tự nhiên sương mờ, trang phục tinh xảo">Cổ trang / Dân gian Á Đông</option>
+                  <option value="Điện ảnh thương mại 4K sắc nét chuẩn ARRI Alexa Mini LF, ống kính Master Prime T2.8 độ nét sâu rõ ràng từ tiền cảnh đến hậu cảnh, ánh sáng tản đều phơi sáng hằng định EV0, màu sắc trong trẻo chuẩn ACES, không nhiễu hạt">Điện ảnh 4K Sắc nét &amp; Sáng đều (ARRI Alexa · Chuẩn Phim TQ)</option>
+                  <option value="Cổ trang điện ảnh 4K siêu nét chuẩn phim trường Hoành Điếm, ống kính T2.8 rõ nét kiến trúc cổ và trang phục tinh xảo, ánh sáng tản đều phơi sáng hằng định EV0 trong trẻo, không sương mờ không hạt nhiễu">Cổ trang 4K Trong trẻo &amp; Sắc sảo (Ánh sáng đồng đều)</option>
+                  <option value="Hoạt hình 3D CG 4K siêu sắc nét chuẩn Unreal Engine 5 / Pixar, chi tiết bối cảnh rõ ràng, ánh sáng toàn cục cân bằng đồng nhất EV0 ấm áp trong trẻo">Hoạt hình 3D CG 4K Sắc nét (UE5 / Pixar Sáng đều)</option>
+                  <option value="Hoạt hình Anime điện ảnh 4K sắc nét, đường nét kiến trúc bối cảnh tinh xảo rõ ràng, độ sáng và màu sắc tươi sáng cân bằng ổn định xuyên suốt">Anime Điện ảnh 4K Sắc nét (Bối cảnh tinh xảo)</option>
+                  <option value="Đời thường Việt Nam hiện đại 4K trong trẻo sắc nét, ánh sáng tự nhiên HDR cân bằng đồng đều rõ chi tiết tiền cảnh và hậu cảnh, không tối góc">Đời thường Việt Nam 4K Sáng rõ (HDR Cân bằng)</option>
+                  <option value="Đô thị đêm điện ảnh 4K HDR sáng rõ, đèn trường quay bù sáng mềm cân bằng EV0 rõ nét mặt nhân vật và kiến trúc hậu cảnh, không sập tối">Đô thị Đêm 4K HDR Sáng rõ (Cân bằng đèn trường quay)</option>
                 </select>
               </div>
 
@@ -381,6 +381,10 @@
                     <option value="1080" selected>Full HD 1080p (Sắc nét tiêu chuẩn)</option>
                   </select>
                 </div>
+                <label class="checkbox-inline">
+                  <input type="checkbox" id="chk-master-clarity" checked />
+                  <span>Khử lúc tối lúc sáng &amp; Mài sắc bối cảnh đồng nhất (4K Mastering)</span>
+                </label>
                 <label class="checkbox-inline">
                   <input type="checkbox" id="chk-burn-subtitles" checked />
                   <span>Đốt phụ đề lời thoại vào video</span>
@@ -547,9 +551,18 @@
     </div>
   </div>
 
+  <!-- Hardware-accelerated SVG Unsharp Clarity Filter for Live Cinema Preview -->
+  <svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true">
+    <defs>
+      <filter id="svg-cinema-sharpen" color-interpolation-filters="sRGB">
+        <feConvolveMatrix order="3" kernelMatrix="0 -0.35 0 -0.35 2.4 -0.35 0 -0.35 0" preserveAlpha="true" />
+      </filter>
+    </defs>
+  </svg>
+
   <!-- Toast Notification Container -->
   <div class="toast-stack" id="toast-stack" role="status" aria-live="polite"></div>
 
-  <script type="module" src="/app.js?v=8"></script>
+  <script type="module" src="/app.js?v=9"></script>
 </body>
 </html>

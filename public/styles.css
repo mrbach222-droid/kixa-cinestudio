@@ -900,6 +900,7 @@ a:hover {
 }
 
 .cinema-video {
+  filter: url(#svg-cinema-sharpen) contrast(1.03);
   width: 100%;
   height: 100%;
   object-fit: contain;

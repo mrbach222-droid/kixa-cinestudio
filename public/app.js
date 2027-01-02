@@ -6,7 +6,7 @@ import {
   findFallbackModel,
   collectShotReferenceAssets,
   buildKixaPayload,
-} from "./kixa-router.js?v=8";
+} from "./kixa-router.js?v=9";
 
 import {
   formatVnd,
@@ -17,7 +17,7 @@ import {
   mergeFilmInBrowser,
   captureVideoLastFrameBlob,
   VoiceRecorderController,
-} from "./film-exporter.js?v=8";
+} from "./film-exporter.js?v=9";
 
 /* ======================== IndexedDB Storage ======================== */
 const DB_NAME = "KixaCineStudioDB";
@@ -58,13 +58,23 @@ function uid(prefix = "id") {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
+const LEGACY_GRAIN_STYLE = "Điện ảnh 35mm chân thực, ánh sáng chiều sâu Kodak Vision3 500T, hạt phim tự nhiên";
+const DEFAULT_4K_VISUAL_STYLE =
+  "Điện ảnh thương mại 4K sắc nét chuẩn ARRI Alexa Mini LF, ống kính Master Prime T2.8 độ nét sâu rõ ràng từ tiền cảnh đến hậu cảnh, ánh sáng tản đều phơi sáng hằng định EV0, màu sắc trong trẻo chuẩn ACES, không nhiễu hạt";
+
+function buildCrispLocationImagePrompt(proj, loc) {
+  const style = proj?.visualStyle || DEFAULT_4K_VISUAL_STYLE;
+  const detail = loc?.imagePrompt || loc?.atmosphere || loc?.name || "Không gian bối cảnh điện ảnh";
+  return `${style}. Bối cảnh gốc cố định ${loc?.name || ""}: ${detail}. Đường nét kiến trúc và vật dụng mài sắc rõ ràng đồng nhất từ tiền cảnh đến hậu cảnh, ánh sáng trường quay ba điểm tản đều cân bằng phơi sáng hằng định EV0 (vùng tối sáng rõ chi tiết, vùng sáng êm dịu không cháy sáng, không tối bốn góc vignette, không hạt nhiễu, không sương mờ), hoàn toàn không có người, không chữ. [8K超清商业电影级空镜场景概念图，全局均匀恒定布光，曝光均衡无暗部死黑无高光过曝，建筑与陈设边缘锐利清晰高微对比度，无暗角无雾气无噪点]`;
+}
+
 /* ======================== Default Showcase Project ======================== */
 function createShowcaseProject() {
   return {
     id: "proj_demo_thuthiem",
     title: "Đêm Mưa Thủ Thiêm",
     aspectRatio: "16:9",
-    visualStyle: "Điện ảnh 35mm chân thực, ánh sáng chiều sâu Kodak Vision3 500T, hạt phim tự nhiên",
+    visualStyle: DEFAULT_4K_VISUAL_STYLE,
     logline:
       "Lúc 2 giờ sáng trên cầu Thủ Thiêm sau cơn mưa rào, Minh — một nhiếp ảnh gia trẻ cầm chiếc máy ảnh cơ SLR bạc — phát hiện trong ống ngắm của mình hiện lên khung cảnh Sài Gòn ký ức từ 10 năm trước.",
     emotionalHook: "Có những khoảnh khắc chỉ hiện lên khi thành phố đã ngủ say... #PhimNganAI #DemMuaSaiGon #CamDong #BachStudio #ChuaLanh",
@@ -184,9 +194,9 @@ function createShowcaseProject() {
 function createBlankProject(index = 1) {
   return {
     id: uid("proj"),
-    title: `Phim ngắn cảm động #${index}`,
+    title: `Phim ngắn AI #${index}`,
     aspectRatio: "9:16",
-    visualStyle: "Điện ảnh 35mm chân thực, ánh sáng chiều sâu Kodak Vision3 500T, hạt phim tự nhiên",
+    visualStyle: DEFAULT_4K_VISUAL_STYLE,
     logline: "",
     emotionalHook: "",
     moralMessage: "",
@@ -199,8 +209,8 @@ function createBlankProject(index = 1) {
         title: "Cảnh mở đầu",
         workflowMode: "multi_ref",
         modelId: "muse-video-2-sv1",
-        camera: "Cận cảnh đặc tả — Máy quay lia chậm giàu cảm xúc",
-        duration: 8,
+        camera: "Trung cảnh Master Prime 35mm T2.8 độ nét sâu rõ bối cảnh — Dolly push-in đẩy chậm đều",
+        duration: 15,
         quality: "720p",
         enableAudio: true,
         characterTags: [],
@@ -1360,7 +1370,7 @@ async function runAutoEmotionalFilm() {
           renderBibleTab();
           try {
             l.imageUrl = await generateMuseImage({
-              prompt: `${proj.visualStyle}. Bối cảnh ${l.name}: ${l.imagePrompt || l.atmosphere}, không có người`,
+              prompt: buildCrispLocationImagePrompt(proj, l),
               aspectRatio: proj.aspectRatio,
             });
             l.status = "ready";
@@ -2091,7 +2101,7 @@ function bindEvents() {
         renderBibleTab();
         try {
           l.imageUrl = await generateMuseImage({
-            prompt: `${proj.visualStyle}. Bối cảnh ${l.name}: ${l.imagePrompt || l.name}, không có người`,
+            prompt: buildCrispLocationImagePrompt(proj, l),
             aspectRatio: proj.aspectRatio,
             refUrls: l.imageUrl ? [l.imageUrl] : [],
           });
@@ -2734,6 +2744,7 @@ function bindEvents() {
         project: proj,
         targetShortEdge: Number(document.getElementById("export-resolution").value) || 1080,
         burnSubtitles: document.getElementById("chk-burn-subtitles").checked,
+        masterClarity: document.getElementById("chk-master-clarity")?.checked !== false,
         apiKey: state.apiKey,
         onProgress: (pct, caption) => {
           bar.style.width = `${pct}%`;
@@ -2870,6 +2881,7 @@ async function initStudio() {
     state.activeProjectId = demo.id;
   }
 
+  state.projects.forEach((pr) => { if (pr.visualStyle === LEGACY_GRAIN_STYLE) pr.visualStyle = DEFAULT_4K_VISUAL_STYLE; });
   bindEvents();
   renderAll();
 
