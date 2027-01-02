@@ -6,7 +6,7 @@ import {
   findFallbackModel,
   collectShotReferenceAssets,
   buildKixaPayload,
-} from "./kixa-router.js?v=9";
+} from "./kixa-router.js?v=10";
 
 import {
   formatVnd,
@@ -17,7 +17,7 @@ import {
   mergeFilmInBrowser,
   captureVideoLastFrameBlob,
   VoiceRecorderController,
-} from "./film-exporter.js?v=9";
+} from "./film-exporter.js?v=10";
 
 /* ======================== IndexedDB Storage ======================== */
 const DB_NAME = "KixaCineStudioDB";

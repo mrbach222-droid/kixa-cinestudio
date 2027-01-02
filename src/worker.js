@@ -471,6 +471,13 @@ async function handleAiAutoEmotionalFilm(request, apiKey) {
       multiCut: false,
       label: "75 giây (15 cảnh × 5s · 120 đ/cảnh)",
     },
+    "100s_story": {
+      targetSeconds: 100,
+      shotCount: 10,
+      shotDuration: 10,
+      multiCut: false,
+      label: "100 giây (10 cảnh × 10s · 230 đ/cảnh)",
+    },
     "120s_epic": {
       targetSeconds: 120,
       shotCount: 15,
@@ -522,6 +529,13 @@ ${multiCutRule}
 6. THẺ KỸ THUẬT 4K CHỐNG NHẢY SÁNG GỐC TRUNG QUỐC ("cnCinemaTag"):
    - Ở mỗi shot sinh kèm trường "cnCinemaTag" bằng tiếng Trung chuẩn thương mại 4K khoá cứng độ sáng & độ nét bối cảnh: "4K超清商业短剧画质，全局均匀恒定曝光严禁忽明忽暗，全片亮度与色温严格锁定一致，深景深高锐度背景建筑与陈设边缘清晰锐利，无暗角无噪点无频闪，电影级丝滑平稳运镜，动态自然起幅无卡顿".
 
+QUY TẮC MẠCH TRUYỆN LIÊN HOÀN ĐỜI THƯỜNG (BẮT BUỘC, QUAN TRỌNG NHẤT):
+- Phim là MỘT câu chuyện liền mạch có nhân-quả, KHÔNG phải các cảnh rời rạc. Mỗi cảnh là 1 "mini-chuyện" có ĐẦU (dẫn nhập từ cảnh trước) – THÂN (hành động/thoại chính) – KẾT (hành động dẫn sang cảnh sau).
+- Trong "actionPrompt" viết rõ 3 đoạn theo giây: "[Đầu 0-2s] ... [Thân ...] ... [Kết ...]". Đoạn KẾT phải là hành động/câu thoại CÓ LÝ DO dẫn tới cảnh kế tiếp (VD: chủ nhà đòi tiền, nhân vật giơ 20k nói "còn mỗi 20k" → chủ nhà hất tay bỏ đi, nhân vật thở dài cầm tiền, mở cửa bước ra ngõ đóng sầm cửa lại).
+- Cảnh kế tiếp PHẢI mở đầu đúng từ trạng thái kết của cảnh trước (cùng trang phục, cùng đồ vật đang cầm, cùng hướng đi, cùng buổi trong ngày); nếu đổi địa điểm phải có cảnh di chuyển/bước đi làm cầu nối (đi bộ ra ngõ → tới quán) chứ không cắt nhảy đột ngột.
+- Đồ vật/tiền/đạo cụ xuất hiện ở cảnh trước phải được giữ hoặc giải thích ở cảnh sau. Hội thoại nối tiếp nhau như cuộc sống thật (hỏi–đáp–phản ứng), có chi tiết đời thường, hài hước hoặc cảm xúc nhỏ.
+- Thêm trường "bridgeToNext": 1 câu mô tả khoảnh khắc cuối cảnh dẫn sang cảnh sau (cảnh cuối để rỗng) và "openingState": 1 câu trạng thái đầu cảnh nối từ cảnh trước (cảnh 1 để rỗng). Cảnh ngắn hơn 10 giây thì chỉ chứa 1 hành động chính + 1 câu thoại ngắn để kịp có đủ đầu-thân-kết.
+
 QUY TẮC NHÂN VẬT CHÍNH & NHÂN VẬT PHỤ:
 ${npcRule}
 - Tất cả các cảnh dùng "workflowMode": "multi_ref" để khoá đồng thời mặt Nhân vật chính (@Image1) và Bối cảnh gốc sắc nét (@Image2) trên Muse Video 2 SV1.
@@ -563,6 +577,8 @@ Chỉ trả về DUY NHẤT 1 JSON object hợp lệ (không giải thích ngoà
       "characterTags": ["char_1"],
       "locationTag": "loc_1",
       "actionPrompt": "Mô tả chi tiết rõ nét với độ sáng cân bằng đồng đều xuyên suốt: mở cảnh đang có đà chuyển động mềm, vị trí nhân vật khớp trục 180 độ trong không gian loc_1 sắc nét rõ từng chi tiết hậu cảnh, ngoại hình cố định của nhân vật phụ (nếu có), diễn biến mượt mà đến giây thứ ${plan.shotDuration}.",
+      "openingState": "Trạng thái đầu cảnh nối từ cảnh trước",
+      "bridgeToNext": "Khoảnh khắc cuối dẫn sang cảnh sau",
       "cnCinemaTag": "${cnPromptMode ? "4K超清商业短剧画质，全局均匀恒定曝光严禁忽明忽暗，全片亮度与色温严格锁定一致，深景深高锐度背景建筑与陈设边缘清晰锐利，无暗角无噪点无频闪，电影级丝滑平稳运镜，动态自然起幅无卡顿" : ""}",
       "dialogue": "Lời thoại tiếng Việt tự nhiên, tiếng Hệ thống '[Ting!...]' hoặc lời dẫn ngắn gọn (để rỗng nếu không thoại)",
       "soundCue": "Âm thanh môi trường đồng nhất xuyên suốt bối cảnh + nhạc nền cảm xúc"
