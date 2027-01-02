@@ -881,19 +881,47 @@ export default {
 
         if (pathname === "/api/kixa/uploads" && request.method === "POST") {
           const contentType = request.headers.get("content-type") || "";
+          const bodyBuffer = await request.arrayBuffer();
+          if (!bodyBuffer || bodyBuffer.byteLength === 0) {
+            return jsonResponse(
+              { error: { code: "empty_upload", message: "Tệp tải lên bị rỗng (0 byte). Vui lòng chọn lại ảnh." } },
+              400
+            );
+          }
           const upstream = await fetch(`${KIXA_API_BASE}/v1/uploads`, {
             method: "POST",
             headers: {
               "X-API-Key": apiKey,
+              "User-Agent": "BachStudio-CloudflareWorker/1.0",
               ...(contentType ? { "Content-Type": contentType } : {}),
             },
-            body: request.body,
+            body: bodyBuffer,
           });
-          const body = await upstream.arrayBuffer();
-          return new Response(body, {
+          const respText = await upstream.text();
+          let parsedJson = null;
+          try {
+            parsedJson = JSON.parse(respText);
+          } catch {}
+
+          if (!upstream.ok && !parsedJson) {
+            return jsonResponse(
+              {
+                error: {
+                  code: "upload_upstream_error",
+                  message:
+                    upstream.status === 413
+                      ? "Ảnh quá nặng so với giới hạn máy chủ. Vui lòng chọn ảnh nhỏ hơn."
+                      : `Máy chủ KIXA từ chối tệp tải lên (HTTP ${upstream.status}).`,
+                },
+              },
+              upstream.status
+            );
+          }
+
+          return new Response(respText, {
             status: upstream.status,
             headers: {
-              "Content-Type": upstream.headers.get("Content-Type") || "application/json; charset=utf-8",
+              "Content-Type": "application/json; charset=utf-8",
               "Cache-Control": "no-store",
             },
           });

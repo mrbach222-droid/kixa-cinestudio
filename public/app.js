@@ -6,7 +6,7 @@ import {
   findFallbackModel,
   collectShotReferenceAssets,
   buildKixaPayload,
-} from "./kixa-router.js?v=6";
+} from "./kixa-router.js?v=7";
 
 import {
   formatVnd,
@@ -16,7 +16,7 @@ import {
   triggerBlobDownload,
   mergeFilmInBrowser,
   VoiceRecorderController,
-} from "./film-exporter.js?v=6";
+} from "./film-exporter.js?v=7";
 
 /* ======================== IndexedDB Storage ======================== */
 const DB_NAME = "KixaCineStudioDB";
@@ -226,6 +226,7 @@ function createBlankProject(index = 1) {
 const state = {
   apiKey: localStorage.getItem("kixa_api_key") || "",
   protagonistImageUrl: localStorage.getItem("bach_protagonist_url") || "",
+  protagonistThumb: localStorage.getItem("bach_protagonist_thumb") || "",
   protagonistHint: localStorage.getItem("bach_protagonist_hint") || "",
   serverHasDefaultKey: false,
   kvSyncAvailable: false,
@@ -297,17 +298,107 @@ async function apiFetch(path, options = {}) {
   return data;
 }
 
-async function uploadBlobToKixa(fileOrBlob, filename = "asset.jpg") {
+function sanitizeUploadFilename(name = "asset.jpg", fallbackExt = "jpg") {
+  const clean = String(name || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9._-]/g, "_");
+  if (!clean || !clean.includes(".")) {
+    return `asset_${Date.now()}.${fallbackExt}`;
+  }
+  return clean;
+}
+
+async function normalizeImageFileForKixa(fileOrBlob, filename = "photo.jpg", maxDim = 1600) {
+  // Read bytes into RAM immediately so iOS Safari never revokes temporary Photo Library handles
+  const rawBuf = await fileOrBlob.arrayBuffer();
+  const rawMime = (fileOrBlob.type || "").toLowerCase();
+  const isLikelyImage =
+    rawMime.startsWith("image/") ||
+    /\.(jpg|jpeg|png|webp|heic|heif|avif|bmp|gif)$/i.test(filename || fileOrBlob.name || "");
+
+  if (!isLikelyImage) {
+    return {
+      blob: new Blob([rawBuf], { type: rawMime || "application/octet-stream" }),
+      filename: sanitizeUploadFilename(filename || fileOrBlob.name, "bin"),
+      thumbDataUrl: "",
+    };
+  }
+
+  const memBlob = new Blob([rawBuf], { type: rawMime || "image/jpeg" });
+  const objUrl = URL.createObjectURL(memBlob);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = (err) => reject(err);
+      el.src = objUrl;
+    });
+
+    const w = img.naturalWidth || img.width || 1024;
+    const h = img.naturalHeight || img.height || 1024;
+    const scale = Math.min(1, maxDim / Math.max(w, h));
+    const outW = Math.max(1, Math.round(w * scale));
+    const outH = Math.max(1, Math.round(h * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = outW;
+    canvas.height = outH;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#101216";
+    ctx.fillRect(0, 0, outW, outH);
+    ctx.drawImage(img, 0, 0, outW, outH);
+
+    // Small thumbnail data URL for instant zero-network avatar preview
+    const thumbScale = Math.min(1, 240 / Math.max(outW, outH));
+    const thumbCanvas = document.createElement("canvas");
+    thumbCanvas.width = Math.max(1, Math.round(outW * thumbScale));
+    thumbCanvas.height = Math.max(1, Math.round(outH * thumbScale));
+    thumbCanvas.getContext("2d").drawImage(canvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
+    const thumbDataUrl = thumbCanvas.toDataURL("image/jpeg", 0.82);
+
+    const jpegBlob = await new Promise((resolve) =>
+      canvas.toBlob((b) => resolve(b), "image/jpeg", 0.9)
+    );
+    if (jpegBlob && jpegBlob.size > 0) {
+      return {
+        blob: jpegBlob,
+        filename: `photo_${Date.now()}.jpg`,
+        thumbDataUrl,
+      };
+    }
+  } catch {
+    // Fallback to raw buffered bytes if browser cannot canvas-decode (e.g. unrendered HEIC on desktop)
+  } finally {
+    URL.revokeObjectURL(objUrl);
+  }
+
+  if (/\.hei[cf]$/i.test(filename || fileOrBlob.name || "") || rawMime.includes("heic") || rawMime.includes("heif")) {
+    throw new Error(
+      "Trình duyệt không giải mã được định dạng ảnh HEIC này. Vui lòng chụp màn hình ảnh đó hoặc chọn ảnh JPG/PNG."
+    );
+  }
+
+  return {
+    blob: memBlob,
+    filename: sanitizeUploadFilename(filename || fileOrBlob.name, "jpg"),
+    thumbDataUrl: "",
+  };
+}
+
+async function uploadBlobToKixa(fileOrBlob, filename = "asset.jpg", returnMeta = false) {
+  const prepared = await normalizeImageFileForKixa(fileOrBlob, filename);
   const fd = new FormData();
-  fd.append("file", fileOrBlob, filename);
+  fd.append("file", prepared.blob, prepared.filename);
   const res = await apiFetch("/api/kixa/uploads", {
     method: "POST",
     body: fd,
   });
-  if (!res?.url) {
+  const remoteUrl = res?.url || res?.data?.url || "";
+  if (!remoteUrl) {
     throw new Error("KIXA không trả về đường dẫn tệp sau khi tải lên.");
   }
-  return res.url;
+  return returnMeta ? { url: remoteUrl, thumbDataUrl: prepared.thumbDataUrl } : remoteUrl;
 }
 
 /**
@@ -499,7 +590,12 @@ function renderProtagonistBar() {
   if (!imgEl || !placeholderEl || !clearBtn || !statusEl) return;
 
   if (state.protagonistImageUrl) {
-    imgEl.src = proxyMediaUrl(state.protagonistImageUrl);
+    imgEl.src = state.protagonistThumb || proxyMediaUrl(state.protagonistImageUrl);
+    imgEl.onerror = () => {
+      if (imgEl.src !== state.protagonistImageUrl && state.protagonistImageUrl.startsWith("http")) {
+        imgEl.src = state.protagonistImageUrl;
+      }
+    };
     imgEl.classList.remove("hidden");
     placeholderEl.classList.add("hidden");
     clearBtn.classList.remove("hidden");
@@ -640,7 +736,7 @@ function renderBibleTab() {
             </button>
             <label class="btn btn-secondary btn-xs file-label-btn">
               Tải ảnh lên
-              <input type="file" class="js-upload-char-img" accept="image/png,image/jpeg,image/webp" hidden />
+              <input type="file" class="js-upload-char-img" accept="image/*" hidden />
             </label>
           </div>
         </div>
@@ -676,7 +772,7 @@ function renderBibleTab() {
             </button>
             <label class="btn btn-secondary btn-xs file-label-btn">
               Tải ảnh lên
-              <input type="file" class="js-upload-loc-img" accept="image/png,image/jpeg,image/webp" hidden />
+              <input type="file" class="js-upload-loc-img" accept="image/*" hidden />
             </label>
           </div>
         </div>
@@ -768,13 +864,13 @@ function renderStoryboard() {
             </button>
             <label class="btn btn-ghost btn-xs file-label-btn">
               Ảnh đầu
-              <input type="file" class="js-upload-start-frame" accept="image/png,image/jpeg,image/webp" hidden />
+              <input type="file" class="js-upload-start-frame" accept="image/*" hidden />
             </label>
             ${
               shot.workflowMode === "start_end"
                 ? `<label class="btn btn-ghost btn-xs file-label-btn">
                     Ảnh cuối
-                    <input type="file" class="js-upload-end-frame" accept="image/png,image/jpeg,image/webp" hidden />
+                    <input type="file" class="js-upload-end-frame" accept="image/*" hidden />
                   </label>`
                 : ""
             }
@@ -1662,11 +1758,12 @@ function bindEvents() {
   }
 
   protFileInput?.addEventListener("change", async (e) => {
-    const file = e.target.files?.[0];
+    const inputEl = e.target;
+    const file = inputEl.files?.[0];
     if (!file) return;
-    e.target.value = "";
 
     if (!hasEffectiveApiKey()) {
+      inputEl.value = "";
       openModal("modal-wallet");
       showToast("Hãy nhập KIXA API Key trước để tải ảnh Nhân vật chính lên máy chủ.", "info");
       return;
@@ -1674,25 +1771,39 @@ function bindEvents() {
 
     const statusEl = document.getElementById("protagonist-status-note");
     if (statusEl) {
-      statusEl.textContent = "Đang tải ảnh Nhân vật chính lên máy chủ KIXA...";
+      statusEl.textContent = "Đang nén chuẩn HD & tải ảnh Nhân vật chính lên KIXA...";
       statusEl.style.color = "var(--accent-gold)";
     }
 
     try {
-      const uploadedUrl = await uploadBlobToKixa(file, file.name || "protagonist.jpg");
+      const { url: uploadedUrl, thumbDataUrl } = await uploadBlobToKixa(
+        file,
+        file.name || "protagonist.jpg",
+        true
+      );
       state.protagonistImageUrl = uploadedUrl;
+      state.protagonistThumb = thumbDataUrl || "";
       localStorage.setItem("bach_protagonist_url", uploadedUrl);
+      if (thumbDataUrl) {
+        try {
+          localStorage.setItem("bach_protagonist_thumb", thumbDataUrl);
+        } catch {}
+      }
       renderProtagonistBar();
-      showToast("Đã tải & khoá mặt Nhân vật chính! Bấm 'Tự Động Sáng Tác' để bắt đầu.", "success");
+      showToast("Đã tải & khoá mặt Nhân vật chính thành công!", "success");
     } catch (err) {
       renderProtagonistBar();
-      showToast(err.message, "error");
+      showToast(`Lỗi tải ảnh: ${err.message}`, "error");
+    } finally {
+      inputEl.value = "";
     }
   });
 
   document.getElementById("btn-clear-protagonist")?.addEventListener("click", () => {
     state.protagonistImageUrl = "";
+    state.protagonistThumb = "";
     localStorage.removeItem("bach_protagonist_url");
+    localStorage.removeItem("bach_protagonist_thumb");
     renderProtagonistBar();
     showToast("Đã bỏ ảnh Nhân vật chính.", "info");
   });
