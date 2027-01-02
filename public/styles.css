@@ -2000,3 +2000,263 @@ textarea,
     font-size: 0.82rem !important;
   }
 }
+
+/* ======================== PHASE E: AUTO FILM FACTORY vs PRO STUDIO MODE ======================== */
+.experience-switch-bar {
+  display: flex;
+  justify-content: center;
+  padding: 8px 14px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.experience-switch-inner {
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  width: 100%;
+  max-width: 520px;
+  border-radius: 12px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-strong);
+  box-sizing: border-box;
+}
+
+.exp-switch-btn {
+  padding: 9px 12px;
+  min-height: 40px;
+  border-radius: 9px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.exp-switch-btn.active {
+  background: linear-gradient(135deg, #f3c969, #d49b38);
+  color: #101216;
+  box-shadow: 0 3px 12px rgba(212, 155, 56, 0.28);
+}
+
+/* In AUTO FILM mode: hide complex PRO STUDIO navigation & 4 tabs */
+body.is-auto-film-mode .stage-nav,
+body.is-auto-film-mode .mobile-bottom-nav,
+body.is-auto-film-mode #pane-script,
+body.is-auto-film-mode #pane-bible,
+body.is-auto-film-mode #pane-storyboard,
+body.is-auto-film-mode #pane-cinema {
+  display: none !important;
+}
+
+body.is-auto-film-mode .studio-main {
+  max-width: 860px;
+  padding-bottom: 36px !important;
+}
+
+body:not(.is-auto-film-mode) #pane-auto-factory {
+  display: none !important;
+}
+
+.auto-factory-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.auto-factory-hero-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  border: 1px solid rgba(243, 201, 105, 0.32);
+  background: radial-gradient(circle at top right, rgba(243, 201, 105, 0.08), transparent 55%), var(--bg-surface);
+}
+
+.auto-factory-title {
+  margin: 2px 0 6px;
+  font-size: 1.28rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.af-idea-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.af-optional-hero-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.af-controls-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  gap: 12px;
+}
+
+.af-cta-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.af-cost-note {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--accent-gold);
+}
+
+.af-produce-btn {
+  min-height: 48px;
+  padding: 12px 28px;
+  font-size: 0.98rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  box-shadow: 0 6px 22px rgba(212, 155, 56, 0.32);
+}
+
+.af-resume-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(243, 201, 105, 0.11);
+  border: 1px solid rgba(243, 201, 105, 0.45);
+}
+
+.af-resume-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.83rem;
+}
+
+.af-resume-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.af-progress-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.af-progress-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.af-steps-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 8px;
+}
+
+.af-step-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border-hairline);
+  color: var(--text-muted);
+  font-size: 0.83rem;
+}
+
+.af-step-num {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.78rem;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.af-step-item.done {
+  color: #8ee3a8;
+  border-color: rgba(125, 220, 154, 0.35);
+  background: rgba(125, 220, 154, 0.07);
+}
+
+.af-step-item.done .af-step-num {
+  background: rgba(125, 220, 154, 0.2);
+  color: #8ee3a8;
+}
+
+.af-step-item.active {
+  color: var(--text-primary);
+  font-weight: 600;
+  border-color: var(--accent-gold);
+  background: rgba(243, 201, 105, 0.12);
+}
+
+.af-step-item.active .af-step-num {
+  background: var(--accent-gold);
+  color: #101216;
+}
+
+.af-theatre-frame {
+  width: 100%;
+  max-height: 68vh;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #050608;
+  border: 1px solid var(--border-strong);
+  display: flex;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+
+.af-final-video {
+  width: 100%;
+  max-height: 68vh;
+  object-fit: contain;
+}
+
+.af-download-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+@media (max-width: 780px) {
+  .af-controls-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 9px !important;
+  }
+  .af-produce-btn {
+    width: 100% !important;
+    justify-content: center;
+  }
+  .exp-switch-btn {
+    font-size: 0.74rem !important;
+    padding: 8px 6px !important;
+  }
+}

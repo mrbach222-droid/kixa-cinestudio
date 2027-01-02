@@ -14,9 +14,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=16" />
+  <link rel="stylesheet" href="/styles.css?v=17" />
 </head>
-<body>
+<body class="is-auto-film-mode">
   <div class="app-shell">
     <!-- Top Studio Header -->
     <header class="studio-header">
@@ -48,6 +48,18 @@
       </div>
     </header>
 
+    <!-- Experience Mode Bar: AUTO FILM (Default 1-Click Factory) vs PRO STUDIO -->
+    <div class="experience-switch-bar" role="navigation" aria-label="Chế độ hoạt động Bách Studio">
+      <div class="experience-switch-inner">
+        <button type="button" id="btn-exp-auto-film" class="exp-switch-btn active">
+          AUTO FILM · 1 Nút Sản Xuất
+        </button>
+        <button type="button" id="btn-exp-pro-studio" class="exp-switch-btn">
+          PRO STUDIO · Bàn Dựng Chuyên Sâu
+        </button>
+      </div>
+    </div>
+
     <!-- Desktop Workflow Navigation -->
     <nav class="stage-nav" aria-label="Các bước sản xuất phim ngắn">
       <button type="button" class="stage-tab active" data-tab="script" id="nav-tab-script">
@@ -73,6 +85,156 @@
 
     <!-- Main Workspace -->
     <main class="studio-main">
+      <!-- AUTO FILM: ONE CLICK -> ONE PROFESSIONAL FILM -->
+      <section class="auto-factory-pane" id="pane-auto-factory" aria-label="Xưởng Sản Xuất Phim Tự Động">
+        <div class="panel auto-factory-hero-card">
+          <div class="auto-factory-header">
+            <div class="composer-kicker">AI FILM FACTORY · ONE CLICK → ONE FILM</div>
+            <h2 class="auto-factory-title">Sản Xuất Phim Điện Ảnh Tự Động Hoàn Chỉnh</h2>
+            <p class="panel-desc">Nhập một ý tưởng (hoặc tạo ngẫu nhiên) và bấm <strong>SẢN XUẤT PHIM</strong>. AI Showrunner sẽ tự viết kịch bản, thiết kế nhân vật &amp; bối cảnh, đạo diễn góc máy, quay video, hoà âm, kiểm định chất lượng và xuất MP4 hoàn chỉnh.</p>
+          </div>
+
+          <!-- Resume Interrupted Production Banner -->
+          <div id="af-resume-banner" class="af-resume-banner hidden">
+            <div class="af-resume-info">
+              <strong>Phát hiện bộ phim đang sản xuất dở dang</strong>
+              <span id="af-resume-desc">Toàn bộ kịch bản và các cảnh đã quay được lưu an toàn.</span>
+            </div>
+            <div class="af-resume-btns">
+              <button type="button" id="btn-af-resume" class="btn btn-primary btn-sm">Tiếp Tục Sản Xuất</button>
+              <button type="button" id="btn-af-discard-job" class="btn btn-ghost btn-xs">Đóng</button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <div class="af-idea-label-row">
+              <label for="af-idea-input">Tên phim hoặc Ý tưởng câu chuyện</label>
+              <button type="button" id="btn-af-random-idea" class="btn btn-secondary btn-xs">
+                Tạo ý tưởng ngẫu nhiên
+              </button>
+            </div>
+            <textarea id="af-idea-input" class="input-textarea" rows="3" placeholder="VD: Trong căn phòng khoá kín của chủ tiệm vàng, nghi phạm khai ông chủ vừa rời đi từ một tiếng trước, nhưng thám tử phát hiện ly trà đá trên bàn vẫn còn nguyên viên đá chưa tan..."></textarea>
+          </div>
+
+          <!-- Optional compact protagonist photo attachment -->
+          <div class="af-optional-hero-row">
+            <label class="btn btn-ghost btn-xs file-label-btn">
+              + Ảnh nhân vật mẫu (Tuỳ chọn)
+              <input type="file" id="input-af-hero-photo" accept="image/*" hidden />
+            </label>
+            <button type="button" id="btn-af-clear-hero" class="btn btn-ghost btn-xs hidden">Bỏ ảnh</button>
+            <span id="af-hero-photo-note" class="field-hint" style="margin:0">Bỏ trống để AI tự thiết kế nhân vật theo kịch bản</span>
+          </div>
+
+          <div class="af-controls-grid">
+            <div class="field-group">
+              <label for="af-genre">Thể loại</label>
+              <select id="af-genre" class="input-select">
+                <option value="auto" selected>AUTO (AI tự chọn theo ý tưởng)</option>
+                <option value="detective">Trinh thám / Kỳ án</option>
+                <option value="family">Gia đình / Đời thường</option>
+                <option value="romance">Tình cảm / Lãng mạn</option>
+                <option value="action">Hành động / Kịch tính</option>
+                <option value="horror">Kinh dị / Hồi hộp</option>
+                <option value="ancient">Cổ trang / Tiên hiệp</option>
+                <option value="system_urban">Đô thị / Nghịch tập</option>
+                <option value="commercial">Quảng cáo Thương hiệu</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="af-duration">Thời lượng</label>
+              <select id="af-duration" class="input-select">
+                <option value="64" selected>AUTO (~1 Phút chuẩn điện ảnh)</option>
+                <option value="24">Ngắn · ~25 giây (3 cảnh)</option>
+                <option value="40">Vừa · ~40 giây (5 cảnh)</option>
+                <option value="90">Tiêu chuẩn · 1 Phút 30 giây (9 cảnh)</option>
+                <option value="120">Đầy đủ · 2 Phút (12 cảnh)</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="af-aspect">Tỷ lệ khung hình</label>
+              <select id="af-aspect" class="input-select">
+                <option value="9:16" selected>9:16 (Dọc Điện thoại / Reels)</option>
+                <option value="16:9">16:9 (Ngang Điện ảnh / YouTube)</option>
+                <option value="1:1">1:1 (Khung vuông)</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="af-quality">Chất lượng xuất</label>
+              <select id="af-quality" class="input-select">
+                <option value="1080" selected>Full HD 1080p</option>
+                <option value="720">HD 720p (Nhanh &amp; Nhẹ)</option>
+                <option value="1440">2K QHD (Khi thiết bị hỗ trợ)</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="af-subtitle">Phụ đề</label>
+              <select id="af-subtitle" class="input-select">
+                <option value="vi_only" selected>Phụ đề Tiếng Việt</option>
+                <option value="none">Không phụ đề (Hình sạch 100%)</option>
+                <option value="bilingual">Song ngữ Việt – Anh</option>
+                <option value="en_only">Phụ đề Tiếng Anh</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="af-cta-bar">
+            <span id="af-cost-estimate" class="af-cost-note">Dự toán sản xuất tự động: ~1.520 đ – 2.160 đ</span>
+            <button type="button" id="btn-af-produce" class="btn btn-primary af-produce-btn">
+              SẢN XUẤT PHIM
+            </button>
+          </div>
+        </div>
+
+        <!-- 01 -> 09 Cinematic Production Progress Card -->
+        <div id="af-progress-card" class="panel af-progress-card hidden">
+          <div class="af-progress-top">
+            <div>
+              <div class="composer-kicker" id="af-job-badge">DÂY CHUYỀN SẢN XUẤT ĐANG CHẠY</div>
+              <h3 class="panel-title" id="af-film-working-title">Đang khởi tạo dự án...</h3>
+              <p class="panel-desc" id="af-live-detail">Đang chuẩn bị...</p>
+            </div>
+            <div class="af-progress-actions">
+              <button type="button" id="btn-af-cancel" class="btn btn-danger-ghost btn-sm">Dừng</button>
+              <button type="button" id="btn-af-open-pro" class="btn btn-ghost btn-sm">Mở PRO STUDIO</button>
+            </div>
+          </div>
+
+          <ol class="af-steps-list" id="af-steps-list"></ol>
+        </div>
+
+        <!-- Completed Film Theatre & Direct MP4 Download -->
+        <div id="af-result-card" class="panel af-result-card hidden">
+          <div class="af-progress-top">
+            <div>
+              <div class="composer-kicker" style="color:#7ddc9a">09 — PHIM HOÀN TẤT &amp; ĐẠT KIỂM ĐỊNH QC</div>
+              <h3 class="panel-title" id="af-result-title">Bộ phim hoàn chỉnh</h3>
+              <p class="panel-desc" id="af-result-meta"></p>
+            </div>
+          </div>
+
+          <div class="af-theatre-frame">
+            <video id="af-final-video" class="af-final-video" controls playsinline></video>
+          </div>
+
+          <div class="af-download-bar">
+            <button type="button" id="btn-af-download-mp4" class="btn btn-primary">
+              Tải Phim MP4 Hoàn Chỉnh
+            </button>
+            <button type="button" id="btn-af-download-srt" class="btn btn-secondary">
+              Tải File Phụ đề (.SRT)
+            </button>
+            <button type="button" id="btn-af-inspect-pro" class="btn btn-ghost">
+              Xem Kịch Bản &amp; Cảnh Quay (PRO STUDIO)
+            </button>
+          </div>
+        </div>
+      </section>
+
       <!-- TAB 1: SCRIPT & AI DIRECTOR -->
       <section class="tab-pane active" id="pane-script" aria-labelledby="nav-tab-script">
         <!-- CHẾ ĐỘ SÁNG TẠO NHANH (3 CHẾ ĐỘ CHỦ LỰC) -->
@@ -932,6 +1094,6 @@
   <!-- Toast Notification Container -->
   <div class="toast-stack" id="toast-stack" role="status" aria-live="polite"></div>
 
-  <script type="module" src="/app.js?v=16"></script>
+  <script type="module" src="/app.js?v=17"></script>
 </body>
 </html>

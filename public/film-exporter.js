@@ -611,6 +611,18 @@ function createWebGLMasteringFilter(initW, initH) {
  * - 3-point pixel sampling (12%, 50%, 85%) for abnormal black frames or frozen frames
  * - Real WebAudio PCM decode, RMS loudness, clipping ratio, and silent-audio detection
  */
+async function resolveFiniteVideoDuration(vid) {
+  if (!vid) return 0;
+  if (Number.isFinite(vid.duration) && vid.duration > 0) return vid.duration;
+  if (vid.duration === Infinity) {
+    await seekVideoTo(vid, 1e7);
+    const resolved = Number.isFinite(vid.duration) ? vid.duration : Number(vid.currentTime) || 0;
+    await seekVideoTo(vid, 0);
+    return resolved;
+  }
+  return 0;
+}
+
 export async function inspectSingleClipQC({
   vid,
   blob,
@@ -629,7 +641,7 @@ export async function inspectSingleClipQC({
 
   const vw = vid?.videoWidth || 0;
   const vh = vid?.videoHeight || 0;
-  const actualDuration = Number(vid?.duration) || 0;
+  const actualDuration = await resolveFiniteVideoDuration(vid);
 
   if (vw <= 0 || vh <= 0) {
     criticalErrors.push(`Không giải mã được khung hình video cảnh ${shotIndex + 1}.`);
@@ -948,7 +960,7 @@ export async function verifyExportedMovieBlob(
       throw new Error("File video xuất ra không có khung hình hợp lệ (0x0).");
     }
 
-    const outDur = Number(vid.duration) || 0;
+    const outDur = await resolveFiniteVideoDuration(vid);
     if (Number.isFinite(outDur) && expectedDurationSec > 1) {
       const tol = Math.max(2.0, expectedDurationSec * 0.25);
       if (outDur < expectedDurationSec - tol) {
@@ -974,9 +986,17 @@ export async function verifyExportedMovieBlob(
           const decoded = await probeAudioCtx.decodeAudioData(ab.slice(0));
           confirmedAudioTrack = Boolean(decoded && decoded.numberOfChannels > 0 && decoded.length > 0);
         } catch {
-          // On browsers where decodeAudioData only decodes pure audio containers, fallback to masterAudioRms + muxer guarantee
-          confirmedAudioTrack = masterAudioRms > 0.00005 && blob.type.includes("mp4");
+          confirmedAudioTrack = false;
         }
+      }
+
+      if (!confirmedAudioTrack && "webkitAudioDecodedByteCount" in vid) {
+        try {
+          await vid.play();
+          await new Promise((r) => setTimeout(r, 90));
+          vid.pause();
+          confirmedAudioTrack = Number(vid.webkitAudioDecodedByteCount) > 0;
+        } catch {}
       }
 
       if (!confirmedAudioTrack) {
@@ -1239,7 +1259,10 @@ export async function mergeFilmInBrowser({
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   const audioCtx = new AudioCtx();
   if (audioCtx.state === "suspended") {
-    await audioCtx.resume();
+    await Promise.race([
+      audioCtx.resume().catch(() => {}),
+      new Promise((r) => setTimeout(r, 1200)),
+    ]);
   }
   const audioDest = audioCtx.createMediaStreamDestination();
 

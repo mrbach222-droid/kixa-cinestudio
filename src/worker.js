@@ -1332,9 +1332,12 @@ const CURATED_RANDOM_PREMISES = [
 
 async function handleAiRandomIdea(request, apiKey) {
   let payload = {};
-  try {
-    payload = await request.json();
-  } catch {}
+  const reqUrl = new URL(request.url);
+  if (request.method === "GET") {
+    payload = { genre: reqUrl.searchParams.get("genre") || "auto" };
+  } else {
+    try { payload = await request.json(); } catch {}
+  }
   const requestedGenre = String(payload?.genre || "auto").toLowerCase();
   const pool =
     requestedGenre && requestedGenre !== "auto"
@@ -1942,7 +1945,7 @@ export default {
       const apiKey = getApiKey(request, env);
 
       // 4. Structured AI Film Director Helpers
-      if (pathname === "/api/ai/random-idea" && request.method === "POST") {
+      if (pathname === "/api/ai/random-idea" && (request.method === "POST" || request.method === "GET")) {
         return await handleAiRandomIdea(request, apiKey);
       }
       if (pathname === "/api/ai/showrunner-bible" && request.method === "POST") {

@@ -630,7 +630,7 @@ export function collectShotReferenceAssets(shot, project) {
         url: ch.imageUrl,
         label: isProd
           ? `sản phẩm thật ${ch.name} (chỉ trích xuất đúng vật thể sản phẩm chính, giữ nguyên 100% hình dáng, logo, chữ trên nhãn, màu sắc & chất liệu gốc, tách bỏ nền chụp điện thoại cũ)`
-          : `nhân vật ${buildCanonicalCharacterLock(ch)}`,
+          : `nhân vật ${ch.name}${ch.clothing ? ` (giữ đúng mặt & mặc ${ch.clothing})` : " (giữ đúng gương mặt & trang phục)"}`,
         role: isProd ? "product" : "character",
       });
     }
@@ -731,12 +731,12 @@ export function buildKixaPayload({ shot, project, model, resolveHttpsUrl }) {
     if (camHeader) parts.push(camHeader);
     if (shot.actionPrompt) parts.push(shot.actionPrompt);
 
-    // 2. Canonical Character & Costume Lock (for characters without @Image ref, or reinforcing costume continuity)
-    const textLockedChars = (shot.characterTags || [])
+    // 2. Canonical 14-Attribute Character & Costume Lock (placed immediately after story action for 100% invariance)
+    const taggedChars = (shot.characterTags || [])
       .map((t) => (project?.characters || []).find((c) => c.tag === t))
-      .filter((c) => c && !c.imageUrl);
-    if (textLockedChars.length > 0) {
-      parts.push(`[Khoá nhân vật & trang phục: ${textLockedChars.map((c) => buildCanonicalCharacterLock(c)).join("; ")}]`);
+      .filter(Boolean);
+    if (taggedChars.length > 0) {
+      parts.push(`[Khoá nhân vật & trang phục: ${taggedChars.map((c) => buildCanonicalCharacterLock(c)).join("; ")}]`);
     }
 
     // 3. Prop Lock (from Film Bible props)
