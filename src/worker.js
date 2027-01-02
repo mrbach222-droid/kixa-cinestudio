@@ -548,7 +548,7 @@ ${arcGuide}
 4. QUY TẮC TOẠ ĐỘ KHÔNG GIAN, HƯỚNG CỬA & KHOÁ GÓC QUAY CHUẨN PHIM TRUYỀN HÌNH ("sceneContinuityAnchor"):
    - CHỐT SƠ ĐỒ VỊ TRÍ CỐ ĐỊNH 100%: Trong "sceneContinuityAnchor" và "locations[].atmosphere" PHẢI định vị rõ toạ độ cố định trong khung hình: Cửa ra vào nằm cố định bên TRÁI hay bên PHẢI (mở chiều nào), bàn/ghế nằm bên nào, hướng con đường chạy từ đâu sang đâu, Nhân vật chính đứng/ngồi phía nào (VD: nửa TRÁI nhìn sang PHẢI), nhân vật đối diện đứng/ngồi phía nào (nửa PHẢI nhìn sang TRÁI).
    - CẤM TUYỆT ĐỐI LỖI PHI LOGIC VẬT LÝ: Mở cửa bên trái ở cảnh trước thì cảnh sau tuyệt đối KHÔNG ĐƯỢC biến thành cửa bên phải; tay nào cầm tiền/đạo cụ thì cảnh nối tiếp phải cầm đúng tay đó; bước ra cửa theo hướng Trái -> Phải thì cảnh ngoài hành lang/con đường nối tiếp PHẢI đi tiếp đúng hướng Trái -> Phải!
-   - KHOÁ GÓC QUAY CHỦ ĐẠO LIỀN MẠCH (MASTER CAMERA AXIS): Khi các cảnh liên tiếp vẫn diễn ra tại cùng một chỗ (đang ngồi ghế nói chuyện, đứng đối đáp trong phòng, hoặc đang đi bộ trên cùng một con đường), BẮT BUỘC GIỮ NGUYÊN CÙNG MỘT HƯỚNG ĐẶT MÁY & GÓC QUAY CHỦ ĐẠO (chỉ đẩy nhẹ tiêu cự từ Trung cảnh 35mm T2.8 sang Cận trung 50mm T2.8 trên CÙNG TRỤC GÓC NHÌN và CÙNG HẬU CẢNH sau lưng), TUYỆT ĐỐI KHÔNG nhảy góc máy sang hướng khác làm cảnh sau lệch bối cảnh so với cảnh trước!
+   - KHOÁ TRỤC 180 ĐỘ NHƯNG ĐA DẠNG COVERAGE: Giữ đúng hướng nhìn, vị trí trái/phải và trục 180 độ; KHÔNG có nghĩa là lặp cùng một góc máy. Được phép đổi cỡ cảnh và vị trí máy hợp lý trên cùng trục: toàn cảnh thiết lập, trung cảnh hành động, qua vai đối thoại, cận mặt phản ứng, đặc tả bàn tay/đạo cụ, POV theo ánh mắt, góc thấp/cao nhẹ. Không đảo trục và không làm cửa/đạo cụ đổi vị trí vô cớ.
 ${multiCutRule}
 6. THẺ KỸ THUẬT 4K CHỐNG NHẢY SÁNG GỐC TRUNG QUỐC ("cnCinemaTag"):
    - Ở mỗi shot sinh kèm trường "cnCinemaTag" bằng tiếng Trung chuẩn thương mại 4K khoá cứng độ sáng & độ nét bối cảnh: "4K超清商业短剧画质，全局均匀恒定曝光严禁忽明忽暗，全片亮度与色温严格锁定一致，深景深高锐度背景建筑与陈设边缘清晰锐利，无暗角无噪点无频闪，电影级丝滑平稳运镜，动态自然起幅无卡顿".
@@ -565,6 +565,14 @@ QUY TẮC MẠCH TRUYỆN LIÊN HOÀN ĐỜI THƯỜNG (BẮT BUỘC, QUAN TRỌ
 - Cảnh kế tiếp PHẢI mở đầu đúng từ trạng thái kết của cảnh trước (cùng trang phục, cùng đồ vật đang cầm, cùng hướng đi, cùng buổi trong ngày); nếu đổi địa điểm phải có cảnh di chuyển/bước đi làm cầu nối (đi bộ ra ngõ → tới quán) chứ không cắt nhảy đột ngột.
 - Đồ vật/tiền/đạo cụ xuất hiện ở cảnh trước phải được giữ hoặc giải thích ở cảnh sau. Hội thoại nối tiếp nhau như cuộc sống thật (hỏi–đáp–phản ứng), có chi tiết đời thường, hài hước hoặc cảm xúc nhỏ.
 - Thêm trường "bridgeToNext": 1 câu mô tả khoảnh khắc cuối cảnh dẫn sang cảnh sau (cảnh cuối để rỗng) và "openingState": 1 câu trạng thái đầu cảnh nối từ cảnh trước (cảnh 1 để rỗng). Cảnh ngắn hơn 10 giây thì chỉ chứa 1 hành động chính + 1 câu thoại ngắn để kịp có đủ đầu-thân-kết.
+
+QUY TẮC ĐẠO DIỄN HÌNH ẢNH — CHỐNG LẶP CẢNH (BẮT BUỘC):
+- Mỗi shot phải có MỘT mục đích hình ảnh riêng, không chỉ viết lại cùng một người đang ngồi/nói trong cùng căn phòng. Ghi rõ: chủ thể trọng tâm, hành động nhìn thấy được, thay đổi cảm xúc hoặc thông tin mới mà shot đem lại.
+- Không lặp cùng cỡ cảnh + góc máy + chuyển động ở hai shot liên tiếp. Trong 5 shot gần nhất phải có ít nhất 4 kiểu coverage khác nhau khi nội dung cho phép: establishing wide, medium action, over-the-shoulder, close-up reaction, insert đạo cụ/bàn tay, POV, profile/two-shot. Không ép thay đổi góc nếu làm sai trục 180 độ.
+- Dùng đạo cụ như manh mối kể chuyện: mỗi lần cắt phải tiến thêm một bước (đưa tiền → phản ứng → phát hiện lá thư → mở thư → đọc chi tiết → nhận ra sự thật), không quay lại trạng thái cũ và không lặp lại cùng một hành động.
+- Phân bố nhịp dựng có chủ đích: mở phim bằng hình ảnh/hành động gây tò mò; giữa phim tăng thông tin và áp lực; trước cao trào cài manh mối; cao trào phải có hình ảnh tiết lộ rõ; kết phim có một hình ảnh dư âm khác biệt. Không dùng 20 cảnh chỉ để chia nhỏ một hành động duy nhất.
+- Ưu tiên hành động có thể quay được, mỗi shot tối đa 1 hành động chính và 1 phản ứng phụ; tránh nhồi nhiều động tác/thoại không thể hoàn thành trong thời lượng shot.
+- Nếu câu chuyện chủ yếu ở một căn phòng, vẫn phải tạo đa dạng bằng blocking, khoảng cách máy, góc nhìn, đạo cụ, phản ứng và thay đổi trạng thái nhân vật; KHÔNG tự ý đổi phòng chỉ để tạo cảnh khác.
 
 QUY TẮC NHÂN VẬT CHÍNH & NHÂN VẬT PHỤ:
 ${npcRule}
